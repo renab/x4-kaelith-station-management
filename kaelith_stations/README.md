@@ -1,0 +1,48 @@
+# Kaelith Station Management 0.10
+
+A standalone extension for X4 8.00. It uses the native Accounts screen and the game's own station estimates. There is no dependency on Finance Hub, Warehouse Fleets, Trade Analytics or SirNukes. It leaves trader AI, storage allocation, mining orders and production recipes alone.
+
+## Install and preview
+
+1. Keep a separate save for testing. Exit X4 and extract the archive into the X4 Foundations folder. Check for `extensions/kaelith_stations/content.xml`.
+2. Disable Finance Hub Transfers. The manager blocks automation when it detects this installed Workshop ID. Leave other account managers off. Disable Warehouse Fleets if unused, or turn off its withdrawals. If retiring Trade Analytics, check the prices and trade rules it previously set. Removing a mod may leave native settings in place. Keep Kuertee UI Extensions for mods that depend on it.
+3. Restart, enable Kaelith Station Management under Extensions and load the test save. Open **Player Information > Account Management > Station Management**. Confirm or cancel any staged vanilla transfers first.
+4. Review **Global defaults** and the list of account targets. **Enable automation** applies to all player stations, including new ones. The first scheduled review is within one game minute. **Run now** processes the whole list. Close and reopen the panel to refresh the preview after a timed review.
+5. For a single-factory trial, first turn operating funding and construction off in Global defaults. Open RUY-820 and turn its operating account on. Leave pricing and rules unmanaged until satisfied with transfers. A 9,579,600 Cr native estimate with 10% extra gives 10,537,560 Cr. The estimate will change as the factory grows.
+
+## Accounts
+
+- The player keeps 5,000,000 Cr by default. Each station gets the larger of 1,000,000 Cr and its X4 production, trade ware and supply estimate plus 10%. A positive fixed target replaces both. Assigned miners never cancel this budget.
+- Construction uses build storage's current wanted money plus 5%. Operating accounts get first priority, then construction, each in name order. Surplus collection runs last. Recovered funds are available on the next pass. A missing or zero target never triggers an automatic sweep. This leaves idle construction balances alone.
+- Turn off **Collect surplus** for top-ups only. Disabling an account stops both directions for that account. X4 can still perform its own transfers. When topping up, the mod sets native minimum and maximum budgets at 100% and 150% of the target. Those thresholds persist. Confirm a manual amount in vanilla Accounts to change them.
+- Enter whole credits or percentages. A station's **Reset** returns a numeric field to the global value. A per-ware dropdown set to **Station** follows the station. Global values also apply to unconfigured stations. Changes are kept on the player's blackboard in the save.
+
+## Prices and permission rules
+
+Only existing wares and applicable offer sides are managed. Add missing trade wares or offers in Logical Station Overview first. Stock-based bids and asking prices fall as stock fills, within each ware's native range. Prioritize supply raises prices, Clear stock lowers them, and Midpoint spread uses a fixed bid and ask around the midpoint. Managed sales reserve at least 10% of allocated stock and respect a higher manual reserve. No allocation means no calculated price.
+
+Create named faction allowlists or exclusion lists in X4 Global Orders > Trade Rules. They appear separately under Purchases and Sales and beside eligible wares. For an allies-only rule, choose the factions yourself. The list does not track changes in diplomacy. If a selected rule disappears, the manager restricts that side to the player. Player only reuses or creates a native player-only rule.
+
+Surplus exports allow all factions at or above the selected stock threshold and return to internal trade below it on the next review. This is a periodic permission switch. Already accepted trades may complete. Choose a named sales rule instead if access must always be restricted.
+
+| Preset | Pricing | Buy | Sell |
+|---|---|---|---|
+| Custom | Unmanaged | Unmanaged | Unmanaged |
+| Factory | Stock based | Unmanaged | Player |
+| Commercial factory | Stock based | Unmanaged | Surplus at 60% |
+| Mining depot | Clear stock | Player | Surplus at 75% |
+| Distribution centre | Stock based | Player | Player |
+| Trading station | Midpoint spread | All | All |
+| Shipyard | Prioritize supply | Unmanaged | Surplus at 90% |
+| Military installation | Prioritize supply | Player | Player |
+
+Selecting a profile resets the station's pricing, buy, sell and threshold defaults. Individual ware overrides remain. Unmanaged leaves native choices alone or returns managed fields to their saved originals on the next pass.
+
+## Pause and removal
+
+Pause stops new changes. While paused, **Restore ware settings** restores tracked prices, sale limits and permissions on current player stations with those wares. It cannot reverse completed transfers, recover deleted rules or undo native account thresholds. It leaves profiles saved for reactivation. Save again before disabling the extension. For an exact rollback, reload the pre-test save.
+
+## In-game acceptance check
+
+Verify the button and both account rows, then run a manual pass, a second pass and a timed pass. Check RUY-820's transaction log and player reserve. Try one ware override, check Logical Station Overview, save and reload, then pause and restore. The offline suite uses X4's Lua library and simulated engine calls. Live rendering, persistence and SWI load order still need this check.
+

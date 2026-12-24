@@ -1,0 +1,509 @@
+-- Kaelith Station Management. Account amounts are whole credits. Only the
+-- two native budget queries below return hundredths of a credit.
+local ffi = require("ffi")
+local C = ffi.C
+ffi.cdef[[
+    UniverseID GetPlayerID(void);
+    const char* GetObjectIDCode(UniverseID objectid);
+    int64_t GetSupplyBudget(UniverseID containerid);
+    int64_t GetTradeWareBudget(UniverseID containerid);
+    uint32_t GetNumAllTradeRules(void);
+    uint32_t GetAllTradeRules(TradeRuleID* result, uint32_t resultlen);
+    TradeRuleCounts GetTradeRuleInfoCounts(TradeRuleID id);
+    bool GetTradeRuleInfo(TradeRuleInfo* info, TradeRuleID id);
+    TradeRuleID CreateTradeRule(TradeRuleInfo info);
+    bool HasContainerOwnTradeRule(UniverseID containerid, const char* ruletype, const char* wareid);
+    TradeRuleID GetContainerTradeRuleID(UniverseID containerid, const char* ruletype, const char* wareid);
+    void SetContainerTradeRule(UniverseID containerid, TradeRuleID id, const char* ruletype, const char* wareid, bool value);
+    bool GetContainerWareIsBuyable(UniverseID containerid, const char* wareid);
+    bool GetContainerWareIsSellable(UniverseID containerid, const char* wareid);
+    bool HasContainerSellLimitOverride(UniverseID containerid, const char* wareid);
+    int32_t GetContainerSellLimit(UniverseID containerid, const char* wareid);
+    void SetContainerSellLimitOverride(UniverseID containerid, const char* wareid, int32_t amount);
+    void ClearContainerSellLimitOverride(UniverseID containerid, const char* wareid);
+]]
+local menu = Helper.getMenu("PlayerInfoMenu")
+if not menu or not menu.createAccounts or menu.kaelithStations then
+    DebugError("Kaelith Stations: missing or duplicate Accounts hook")
+    return
+end
+local key = "$KaelithStations_v1"
+local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
+local function player() return ConvertStringTo64Bit(tostring(C.GetPlayerID())) end
+local function read()
+    local raw = GetNPCBlackboard(player(), key) or {}
+    local cfg = {}
+    for name, value in pairs(raw) do
+        cfg[tostring(name):gsub("^%$", "")] = tonumber(value)
+    end
+    return cfg
+end
+local function save(cfg) SetNPCBlackboard(player(), key, cfg) end
+local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
+    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1 }
+local function setting(cfg, prefix, field)
+    return cfg[prefix..field] or cfg[field] or defaults[field]
+end
+local function money(n)
+    local s = tostring(floor(n or 0))
+    return s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "") .. " Cr"
+end
+local function code(id) return ffi.string(C.GetObjectIDCode(ConvertIDTo64Bit(id))) end
+local function prefix(id) return "s"..code(id):gsub("[^%w]","").."_" end
+local function fault(err) DebugError("Kaelith Stations: "..tostring(err)) end
+local function busy()
+    return menu.accountData and menu.accountData.transactions and next(menu.accountData.transactions) ~= nil
+end
+local function conflicts()
+    local block,notes=false,{}
+    for _,ext in ipairs(GetExtensionList()) do
+        if ext.enabled then
+            if ext.id=="ws_2837627166" or ext.id=="mschf_fh_transfers" then
+                block=true
+                notes[#notes+1]="Disable Finance Hub before enabling automation."
+            elseif ext.id=="WarehouseFleets" then
+                notes[#notes+1]="Check Warehouse Fleets withdrawals."
+            elseif ext.id=="kuerteeUITradeAnalytics" then
+                notes[#notes+1]="Avoid applying Trade Analytics profiles."
+            end
+        end
+    end
+    return block,notes
+end
+
+-- Preserve the native estimate even if every input has an assigned miner.
+local function inspect(id, cfg, site)
+    local name, cash, prod, build, owned = GetComponentData(id, "name","money","productionmoney","buildstorage","isplayerowned")
+    if not owned then return end
+    local u = ConvertIDTo64Bit(id)
+    local p = prefix(id)
+    local function get(field) return setting(cfg,p,field) end
+    local a = {id=id, u=u, name=name, code=code(id), p=p, get=get, cash=cash, site=site}
+    if site then
+        build, a.cash = id, nil
+    elseif cash and prod then
+        local native = prod + (tonumber(C.GetSupplyBudget(u)) + tonumber(C.GetTradeWareBudget(u))) / 100
+        a.estimate = ceil(max(0,native))
+        a.target = max(get("minimum"),ceil(a.estimate * (100+get("buffer")) / 100))
+        if get("fixed")>0 then a.target=get("fixed") end
+    end
+    if build then
+        local have, need, mine = GetComponentData(build,"money","wantedmoney","isplayerowned")
+        if mine and have and need then
+            a.build, a.have, a.need = build, have, ceil(max(0,need)*(100+get("margin"))/100)
+        end
+    end
+    return a
+end
+local function stations(cfg)
+    local result, seen = {}, {}
+    local function include(id,site)
+        local ok, a = pcall(inspect,id,cfg,site)
+        if not ok then fault(a)
+        elseif a then
+            result[#result+1] = a
+            if a.build then seen[tostring(ConvertIDTo64Bit(a.build))] = true end
+        end
+    end
+    for _,id in ipairs(GetContainedStationsByOwner("player",nil,true)) do include(id,false) end
+    for _,id in ipairs(GetContainedBuildStoragesByOwner("player")) do
+        if not seen[tostring(ConvertIDTo64Bit(id))] and not GetComponentData(id,"basestation") then include(id,true) end
+    end
+    table.sort(result,function(a,b) return a.name..a.code < b.name..b.code end)
+    return result
+end
+
+-- Never spend expected collections. Re-read actual player cash and keep a
+-- second ceiling in case a transfer is queued until the next engine frame.
+local function finance(list,cfg)
+    local reserve = setting(cfg,"","reserve")
+    local available = max(0,floor(GetPlayerMoney()-reserve))
+    local funded, swept = 0,0
+    local function move(id,delta,target)
+        if delta == 0 or not GetComponentData(id,"isplayerowned") then return end
+        if delta > 0 then
+            delta = min(delta,available,floor(GetPlayerMoney()-reserve))
+            if delta <= 0 then return end
+            available = available-delta
+            SetMaxBudget(id,ceil(target*1.5))
+            SetMinBudget(id,target)
+            TransferPlayerMoneyTo(delta,id)
+            funded = funded+delta
+        else
+            TransferMoneyToPlayer(-delta,id)
+            swept = swept-delta
+        end
+    end
+    -- Fund production before construction. Sweep only valid, positive targets.
+    for _,a in ipairs(list) do
+        if a.target and a.get("funds")==1 and a.target > a.cash then
+            move(a.id,floor(a.target-a.cash),a.target)
+        end
+    end
+    for _,a in ipairs(list) do
+        if a.build and a.get("build")==1 and a.need > a.have then
+            move(a.build,floor(a.need-a.have),a.need)
+        end
+    end
+    for _,a in ipairs(list) do
+        if a.target and a.target>0 and a.get("funds")==1 and a.get("collect")==1 and a.cash > a.target then
+            move(a.id,ceil(a.target-a.cash),a.target)
+        end
+        if a.build and a.get("build")==1 and a.get("collect")==1 and a.need>0 and a.have>a.need then
+            move(a.build,ceil(a.need-a.have),a.need)
+        end
+    end
+    return funded,swept
+end
+
+-- Rule selectors: 0 = leave native settings, -1 = unrestricted,
+-- -2 = player only, -3 = internal until surplus, positive = native rule ID.
+local function rules()
+    local ids, result = {}, { names={}, ids={} }
+    Helper.ffiVLA(ids,"TradeRuleID",C.GetNumAllTradeRules,C.GetAllTradeRules)
+    for _,raw in ipairs(ids) do
+        local id = tonumber(raw)
+        local info = ffi.new("TradeRuleInfo")
+        info.numfactions = C.GetTradeRuleInfoCounts(id).numfactions
+        info.factions = Helper.ffiNewHelper("const char*[?]",info.numfactions)
+        if C.GetTradeRuleInfo(info,id) then
+            result.names[id] = ffi.string(info.name)
+            result.ids[#result.ids+1] = id
+            if info.iswhitelist and info.numfactions==1 and ffi.string(info.factions[0])=="player" then result.own=id end
+        end
+    end
+    table.sort(result.ids)
+    return result
+end
+local function internal(r)
+    if not r.own then
+        local info = ffi.new("TradeRuleInfo")
+        info.name = Helper.ffiNewString("Kaelith - Internal only")
+        info.iswhitelist,info.numfactions = true,1
+        info.factions = Helper.ffiNewHelper("const char*[?]",1)
+        info.factions[0] = Helper.ffiNewString("player")
+        local id = tonumber(C.CreateTradeRule(info))
+        if not id or id<=0 then error("Could not create player-only rule") end
+        r.own = id
+        r.names[id] = "Kaelith - Internal only"
+    end
+    return r.own
+end
+local function wares(a)
+    local products,inputs,mixed,trade,cargo = GetComponentData(a.id,"availableproducts","pureresources","intermediatewares","tradewares","cargo")
+    local found,items = {},{}
+    for _,group in ipairs({products or {},inputs or {},mixed or {},trade or {}}) do
+        for _,w in ipairs(group) do
+            if not found[w] then
+                found[w]=true
+                local name,lo,hi = GetWareData(w,"name","minprice","maxprice")
+                local cap = GetWareProductionLimit(a.id,w) or 0
+                local kind = Helper.getContainerWareType(a.id,w)
+                local stock = (cargo or {})[w] or 0
+                items[#items+1] = {w=w,name=name or w,lo=lo,hi=hi,cap=cap,stock=stock,
+                    fill=cap>0 and min(1,stock/cap) or nil,
+                    buy=kind=="resource" or kind=="intermediate" or C.GetContainerWareIsBuyable(a.u,w),
+                    sell=kind=="product" or kind=="intermediate" or C.GetContainerWareIsSellable(a.u,w)}
+            end
+        end
+    end
+    table.sort(items,function(x,y) return x.name<y.name end)
+    return items
+end
+local function quote(item,mode,buy)
+    if not item.fill or not item.lo or not item.hi or item.hi<=item.lo then return end
+    -- Keep a bid/ask spread even where both sides trade the same ware.
+    local center = 0.90 - 0.80*item.fill
+    if mode==3 then center=min(0.94,center+0.14)
+    elseif mode==4 then center=max(0.06,center-0.14)
+    elseif mode==5 then center=0.5 end
+    local v=item.lo+(item.hi-item.lo)*(center+(buy and -0.05 or 0.05))
+    return buy and floor(v) or ceil(v)
+end
+local function warekey(a,item) return a.p.."w_"..item.w.."_" end
+local function trade(a,item,cfg,r,restore)
+    local k,w,u = warekey(a,item),item.w,a.u
+    local function get(field) return cfg[k..field] or a.get(field) end
+    local mode = restore and 1 or get("price")
+    for _,side in ipairs({"buy","sell"}) do
+        local buy = side=="buy"
+        local pk,rk=k.."oldprice"..side,k.."oldrule"..side
+        local price = mode~=1 and item[side] and quote(item,mode,buy)
+        if price then
+            local manual = HasContainerWarePriceOverride(a.id,w,buy)
+            local current = GetContainerWarePrice(a.id,w,buy)
+            if cfg[pk]==nil then cfg[pk]=manual and current or -1 end
+            if not manual or current~=price then SetContainerWarePriceOverride(a.id,w,buy,price) end
+        elseif cfg[pk]~=nil then
+            if cfg[pk]<0 then ClearContainerWarePriceOverride(a.id,w,buy)
+            else SetContainerWarePriceOverride(a.id,w,buy,cfg[pk]) end
+            cfg[pk]=nil
+        end
+        local policy = restore and 0 or get(side)
+        if policy~=0 and item[side] then
+            local own = C.HasContainerOwnTradeRule(u,side,w)
+            local current = tonumber(C.GetContainerTradeRuleID(u,side,w))
+            if cfg[rk]==nil then cfg[rk]=own and (current>0 and current or -1) or 0 end
+            if policy==-3 then policy=(item.fill and item.fill*100>=a.get("surplus")) and -1 or -2 end
+            if policy==-2 or (policy>0 and not r.names[policy]) then policy=internal(r) end
+            if not own or (current>0 and current or -1)~=policy then C.SetContainerTradeRule(u,policy,side,w,true) end
+        elseif cfg[rk]~=nil then
+            local old=cfg[rk]
+            if old>0 and not r.names[old] then old=internal(r) end
+            C.SetContainerTradeRule(u,old==0 and -1 or old,side,w,old~=0)
+            cfg[rk]=nil
+        end
+    end
+    -- A reserve prevents a single accepted order from emptying a critical ware.
+    local sk=k.."oldlimit"
+    local sell = get("sell")
+    if not restore and item.sell and item.fill and (mode~=1 or sell==-3) then
+        local current=C.GetContainerSellLimit(u,w)
+        local manual=C.HasContainerSellLimitOverride(u,w)
+        if cfg[sk]==nil then cfg[sk]=manual and current or -1 end
+        local limit=max(cfg[sk],ceil(item.cap*0.10))
+        if not manual or current~=limit then C.SetContainerSellLimitOverride(u,w,limit) end
+    elseif cfg[sk]~=nil then
+        if cfg[sk]<0 then C.ClearContainerSellLimitOverride(u,w)
+        else C.SetContainerSellLimitOverride(u,w,cfg[sk]) end
+        cfg[sk]=nil
+    end
+end
+
+local status="Preview targets before enabling automation."
+local function review(restore)
+    local cfg=read()
+    if not restore and cfg.active~=1 then return end
+    if not restore and conflicts() then
+        cfg.active=0
+        save(cfg)
+        status="Paused because Finance Hub is enabled."
+        return
+    end
+    if busy() then status="Pending transfers. Confirm or cancel in Accounts first." return end
+    local list=stations(cfg)
+    local funded,swept,errors=0,0,0
+    if not restore then funded,swept=finance(list,cfg) end
+    local r=rules()
+    for _,a in ipairs(list) do
+        if not a.site and a.cash then
+            local ok,err=pcall(function()
+                for _,item in ipairs(wares(a)) do trade(a,item,cfg,r,restore) end
+            end)
+            if not ok then errors=errors+1; fault(a.code.." "..tostring(err)) end
+        end
+    end
+    if restore then cfg.active=0 end
+    save(cfg)
+    status=restore and "Paused. Restored tracked ware settings." or ("Funded "..money(funded).."     Collected "..money(swept))
+    if errors>0 then status=status.."   Check debug log ("..errors..")" end
+end
+local function run(restore)
+    local ok,err=pcall(review,restore)
+    if not ok then status="Review failed. See debug log."; fault(err) end
+end
+RegisterEvent("KaelithStations.Review",function() run(false) end)
+
+local profiles = {
+    {"Custom",1,0,0,60}, {"Factory",2,0,-2,60},
+    {"Commercial factory",2,0,-3,60}, {"Mining depot",4,-2,-3,75},
+    {"Distribution centre",2,-2,-2,60}, {"Trading station",5,-1,-1,60},
+    {"Shipyard",3,0,-3,90}, {"Military installation",3,-2,-2,90}
+}
+local function option(id,text)
+    return {id=tostring(id),text=text,icon="",displayremoveoption=false}
+end
+local function names(list)
+    local out={}
+    for i,label in ipairs(list) do out[i]=option(i,type(label)=="table" and label[1] or label) end
+    return out
+end
+local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread"})
+local switches={option(1,"On"),option(0,"Off")}
+local function policies(r,sell)
+    local t={option(0,"Unmanaged"),option(-2,"Player only"),option(-1,"Unrestricted")}
+    if sell then t[#t+1]=option(-3,"Surplus exports") end
+    for _,id in ipairs(r.ids) do t[#t+1]=option(id,r.names[id]) end
+    return t
+end
+local function button(cell,title,fn,active)
+    cell:createButton({active=active~=false}):setText(title,{halign="center"})
+    cell.handlers.onClick=fn
+end
+local function dropdown(cell,options,value,fn,inherit)
+    local choices={}
+    if inherit then choices[1]=option("inherit",inherit) end
+    for _,v in ipairs(options) do choices[#choices+1]=v end
+    local start=value==nil and "inherit" or tostring(value)
+    local valid=false
+    for _,v in ipairs(choices) do if v.id==start then valid=true end end
+    if not valid then choices[#choices+1]=option(start,"Rule missing - internal") end
+    cell:createDropDown(choices,{startOption=start,height=Helper.standardButtonHeight}):setTextProperties({fontsize=Helper.standardFontSize})
+    cell.handlers.onDropDownConfirmed=function(_,id) fn(tonumber(id)) end
+end
+local page,selected
+local function go(where,station)
+    page,selected=where,station
+    menu.refreshInfoFrame(1,1)
+end
+local function header(t,title,fixed)
+    local row=t:addRow(false,{fixed=fixed or false,bgColor=Color["row_background_blue"]})
+    row[1]:setColSpan(5):createText(title,Helper.subHeaderTextProperties)
+end
+local function dashboard(frame,b,offset)
+    local cfg=read()
+    local list=stations(cfg)
+    local station
+    for _,a in ipairs(list) do if a.p==selected then station=a end end
+    if selected and not station then page,selected="list",nil end
+    local p=selected or ""
+    local function get(field) return setting(cfg,p,field) end
+    local function update(field,value,where)
+        local current=read()
+        local scope=where or p
+        current[scope..field]=value
+        if field=="profile" then
+            local template=profiles[value]
+            for i,f in ipairs({"price","buy","sell","surplus"}) do
+                current[scope..f]=template and template[i+1] or nil
+            end
+        elseif (field=="price" or field=="buy" or field=="sell" or field=="surplus") and scope==p then
+            current[scope.."profile"]=1
+        end
+        save(current)
+        menu.refreshInfoFrame()
+    end
+    local t=frame:addTable(5,{tabOrder=1+(offset or 0),borderEnabled=true,width=b.width,x=b.x,y=b.y,maxVisibleHeight=b.height})
+    t.properties.defaultInteractiveObject=true
+    menu.setdefaulttable=nil
+    t:setColWidthPercent(1,26)
+    local footer=frame:addTable(3,{tabOrder=2+(offset or 0),borderEnabled=false,width=b.width,x=b.x,y=b.y})
+    local active=cfg.active==1
+    local block,notes=conflicts()
+    header(t,"STATION MANAGEMENT     /     "..(active and "ACTIVE" or "PAUSED").."     /     "..money(GetPlayerMoney()).." available before reserve",true)
+    local info=t:addRow(false,{fixed=true})
+    info[1]:setColSpan(5):createText(status)
+    for _,note in ipairs(notes) do t:addRow(false)[1]:setColSpan(5):createText(note) end
+    local nav=footer:addRow(true,{fixed=true})
+    button(nav[1],page=="list" and "Back to Accounts" or "All stations",function()
+        if page=="list" then go(nil) else go("list") end
+    end)
+    button(nav[2],active and "Pause" or "Enable automation",function()
+        status=active and "Paused. Existing orders and prices remain in effect." or "Enabled. Reviews run every game minute."
+        update("active",active and 0 or 1,"")
+    end,active or not block)
+    button(nav[3],active and "Run now" or "Restore ware settings",function()
+        run(not active)
+        menu.refreshInfoFrame()
+    end,not busy())
+    if page=="list" then
+        local row=t:addRow(true)
+        button(row[1],"Global defaults",function() go("defaults") end)
+        row[2]:setColSpan(4):createText("Player reserve   "..money(get("reserve")).."     /     "..#list.." accounts")
+        header(t,"Review operating and construction targets before enabling. Open a station to override defaults.")
+        for _,a in ipairs(list) do
+            local r=t:addRow(true)
+            local id=a.p
+            button(r[1],a.code.."   Manage",function() go("station",id) end)
+            r[2]:setColSpan(2):createText(a.name)
+            r[4]:createText(profiles[a.get("profile")][1])
+            r[5]:createText(prices[a.get("price")].text)
+            for _,line in ipairs({{"Operations",a.cash,a.target,"funds"},{"Construction",a.have,a.need,"build"}}) do
+                if line[2] and line[3] then
+                    local detail=t:addRow(false)
+                    detail[1]:createText(line[1])
+                    detail[2]:createText(money(line[2]))
+                    detail[3]:createText("Goal "..money(line[3]))
+                    detail[4]:setColSpan(2):createText(a.get(line[4])==0 and "Unmanaged" or
+                        (line[2]<line[3] and "Short "..money(line[3]-line[2]) or "Funded"))
+                end
+            end
+        end
+    else
+        local ruleset=rules()
+        local buys,sells=policies(ruleset,false),policies(ruleset,true)
+        header(t,station and (station.name.."   /   "..station.code) or "Global defaults   /   Applies to every account without an override")
+        local function control(label,field,opts,note)
+            local r=t:addRow(true)
+            r[1]:createText(label)
+            local cell=r[2]:setColSpan(2)
+            local value=cfg[p..field]
+            if not station then value=get(field) end
+            if type(opts)=="table" then
+                local inherited
+                if station then
+                    inherited="Global"
+                    for _,v in ipairs(opts) do if v.id==tostring(setting(cfg,"",field)) then inherited="Global - "..v.text end end
+                end
+                dropdown(cell,opts,value,function(v) update(field,v) end,inherited)
+            else
+                cell:createEditBox({description=label}):setText(tostring(get(field)))
+                cell.handlers.onEditBoxDeactivated=function(_,input)
+                    local v=tonumber((input:gsub("[, ]","")))
+                    if v and v>=0 and v<=opts and v==floor(v) and v~=get(field) then update(field,v)
+                    elseif not v or v<0 or v>opts or v~=floor(v) then
+                        status="Enter a whole number from 0 to "..opts
+                        menu.refreshInfoFrame()
+                    end
+                end
+            end
+            if station and type(opts)=="number" then
+                button(r[4],value==nil and "Global" or "Reset",function() update(field,nil) end,value~=nil)
+                r[5]:createText(note)
+            else r[4]:setColSpan(2):createText(note) end
+        end
+        if not station then control("Player reserve", "reserve",2000000000,"Credits kept on hand") end
+        control("Operating account","funds",switches,"Fund before construction")
+        control("Operating minimum","minimum",2000000000,"Credits")
+        control("Fixed target (0 = auto)","fixed",2000000000,"Overrides estimate and floor")
+        control("Operating buffer","buffer",500,"% above estimate")
+        control("Fund construction","build",switches,"Build storage account")
+        control("Construction buffer","margin",100,"% above need")
+        control("Collect surplus","collect",switches,"Only above positive targets")
+        header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
+        control("Station profile","profile",names(profiles),"Ware overrides take priority")
+        control("Pricing","price",prices,"Managed sales keep at least 10%")
+        control("Purchases","buy",buys,"Choose any saved X4 trade rule")
+        control("Sales","sell",sells,"Surplus opens sales to all factions")
+        control("Export threshold","surplus",100,"% full")
+        if station and not station.site then
+            header(t,"Ware overrides   /   Stock level, pricing, purchase rule and sales rule")
+            for _,item in ipairs(wares(station)) do
+                local k=warekey(station,item)
+                local r=t:addRow(true)
+                r[1]:createText(item.name)
+                local low=item.buy and item.fill and item.fill<0.1
+                r[2]:createText(item.fill and ((low and "LOW  " or "")..floor(item.fill*100).."%  /  "..item.stock) or "No allocation")
+                local function override(col,field,opts)
+                    dropdown(r[col],opts,cfg[k..field],function(v) update(field,v,k) end,"Station")
+                end
+                override(3,"price",prices)
+                if item.buy then override(4,"buy",buys) end
+                if item.sell then override(5,"sell",sells) end
+            end
+        end
+    end
+    t.properties.maxVisibleHeight=b.height-footer:getFullHeight()-Helper.frameBorder
+    footer.properties.y=b.y+min(t.properties.maxVisibleHeight,t:getFullHeight())
+    if menu.settoprow then t:setTopRow(menu.settoprow) end
+    if menu.setselectedrow then t:setSelectedRow(menu.setselectedrow) end
+    menu.settoprow,menu.setselectedrow,menu.setselectedrow2=nil,nil,nil
+    t:addConnection(1,2,true)
+    footer:addConnection(2,2)
+    return t,footer
+end
+
+local original=menu.createAccounts
+menu.createAccounts=function(frame,props,offset)
+    if page then return dashboard(frame,props,offset) end
+    local t,bar=original(frame,props,offset)
+    if bar and t then
+        local r=bar:addRow(true,{fixed=true})
+        button(r[1]:setColSpan(3),"Station Management",function() go("list") end,not busy())
+        local h=props.height-bar:getFullHeight()-Helper.frameBorder
+        bar.properties.y=props.y+min(h,t:getFullHeight())
+        t.properties.maxVisibleHeight=bar.properties.y-props.y
+    end
+    return t,bar
+end
+menu.kaelithStations=true

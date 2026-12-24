@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mdscript name="KaelithStationManagement">
+  <cues>
+    <cue name="Review" instantiate="true" checkinterval="60s" namespace="this">
+      <conditions>
+        <check_value value="player.entity.exists"/>
+      </conditions>
+      <actions>
+        <raise_lua_event name="'KaelithStations.Review'"/>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>
