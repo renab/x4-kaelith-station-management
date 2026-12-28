@@ -25,11 +25,14 @@ with tempfile.TemporaryDirectory() as tmp:
     E.parse(str(mod/'content.xml'))
 lua=c.CDLL(str(game/'lua51_64.dll'))
 lua.luaL_newstate.restype=c.c_void_p
-state=c.c_void_p(lua.luaL_newstate())
-lua.luaL_openlibs(state)
 lua.lua_tolstring.restype=c.c_char_p
-for part in [Path('tests/station_stub.lua'),mod/'ui/stations.lua',Path('tests/station_cases.lua')]:
-    if lua.luaL_loadstring(state,part.read_bytes()) or lua.lua_pcall(state,0,0,0):
-        raise RuntimeError(part,lua.lua_tolstring(state,-1,None))
-lua.lua_close(state)
-print('Station management simulation passed')
+for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua'):
+    state=c.c_void_p(lua.luaL_newstate())
+    try:
+        lua.luaL_openlibs(state)
+        for part in [Path('tests/station_stub.lua'),mod/'ui/stations.lua',Path('tests')/case]:
+            if lua.luaL_loadstring(state,part.read_bytes()) or lua.lua_pcall(state,0,0,0):
+                raise RuntimeError(part,lua.lua_tolstring(state,-1,None))
+    finally:
+        lua.lua_close(state)
+print('Station management simulations passed')

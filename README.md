@@ -1,10 +1,12 @@
 # Kaelith Station Management
 
-X4: Foundations Â· Renab Â· 0.11
+X4: Foundations Â· Renab Â· 0.12
+
+Under **Ware overrides**, enter the number of units to keep in **Sell all but**. Zero makes all stock eligible for sale. **Clear override** returns to the previous reserve policy. Managed pricing and faction rules remain independent.
 
 Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
 
-[Download 0.11](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.11.zip)
+[Download 0.12](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.12.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 

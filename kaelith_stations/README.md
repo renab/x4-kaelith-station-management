@@ -1,4 +1,4 @@
-# Kaelith Station Management 0.10
+# Kaelith Station Management 0.12
 
 A standalone extension for X4 8.00. It uses the native Accounts screen and the game's own station estimates. There is no dependency on Finance Hub, Warehouse Fleets, Trade Analytics or SirNukes. It leaves trader AI, storage allocation, mining orders and production recipes alone.
 
@@ -19,7 +19,15 @@ A standalone extension for X4 8.00. It uses the native Accounts screen and the g
 
 ## Prices and permission rules
 
-Only existing wares and applicable offer sides are managed. Add missing trade wares or offers in Logical Station Overview first. Stock-based bids and asking prices fall as stock fills, within each ware's native range. Prioritize supply raises prices, Clear stock lowers them, and Midpoint spread uses a fixed bid and ask around the midpoint. Managed sales reserve at least 10% of allocated stock and respect a higher manual reserve. No allocation means no calculated price.
+Only existing wares and applicable offer sides are managed. Add missing trade wares or offers in Logical Station Overview first. Stock-based bids and asking prices fall as stock fills, within each ware's native range. Prioritize supply raises prices, Clear stock lowers them, and Midpoint spread uses a fixed bid and ask around the midpoint. Without an explicit reserve, managed pricing or Surplus exports keeps at least 10% of allocated stock and respects a higher original manual reserve. No allocation means no calculated price.
+
+### Per-ware reserves
+
+Open **Station Management > Manage > Ware overrides**. Each ware with a sell offer has a **Sell all but** row. Enter a whole number of units from 0 to 2,147,483,647. Use **Run now** while automation is active or wait for the next one-minute review. A reserve governs available offers. It does not change prices, create an offer, guarantee demand or cancel existing trades.
+
+For an ore refinery, enter **35000** for Ore and **0** for Refined Metals. Leave managed pricing on. Zero explicitly allows all stock to be offered. Use **Unrestricted** sales to offer excess stock at any fill level. **Surplus exports** adds a separate percentage threshold for opening external sales. Below that threshold, only internal sales are allowed.
+
+A configured reserve replaces the default floor and any higher original manual limit. If it exceeds the current allocation, all stock within that allocation is held and the requested amount is remembered. Leaving the field empty or choosing **Clear override** brings back the default policy on the next review. With both pricing and surplus control off, clearing restores the original native setting. Changing a profile preserves per-ware reserves. Pausing and choosing **Restore ware settings** restores the original limits and retains the configured quantities for reactivation.
 
 Create named faction allowlists or exclusion lists in X4 Global Orders > Trade Rules. They appear separately under Purchases and Sales and beside eligible wares. For an allies-only rule, choose the factions yourself. The list does not track changes in diplomacy. If a selected rule disappears, the manager restricts that side to the player. Player only reuses or creates a native player-only rule.
 

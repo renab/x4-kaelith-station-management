@@ -254,14 +254,18 @@ local function trade(a,item,cfg,r,restore)
             cfg[rk]=nil
         end
     end
-    -- A reserve prevents a single accepted order from emptying a critical ware.
+    -- Unlike the global credit reserve, this is an absolute quantity for
+    -- one station and ware. Nil uses the legacy policy. Zero offers all stock.
     local sk=k.."oldlimit"
+    local keep=cfg[k.."keep"]
     local sell = get("sell")
-    if not restore and item.sell and item.fill and (mode~=1 or sell==-3) then
+    if not restore and item.sell and item.fill and (keep~=nil or mode~=1 or sell==-3) then
         local current=C.GetContainerSellLimit(u,w)
         local manual=C.HasContainerSellLimitOverride(u,w)
         if cfg[sk]==nil then cfg[sk]=manual and current or -1 end
-        local limit=max(cfg[sk],ceil(item.cap*0.10))
+        -- Preserve the original native setting for Clear and Restore. Keep
+        -- the requested amount in the profile even if allocation shrinks.
+        local limit=keep~=nil and min(keep,item.cap) or max(cfg[sk],ceil(item.cap*0.10))
         if not manual or current~=limit then C.SetContainerSellLimitOverride(u,w,limit) end
     elseif cfg[sk]~=nil then
         if cfg[sk]<0 then C.ClearContainerSellLimitOverride(u,w)
@@ -474,7 +478,7 @@ local function dashboard(frame,b,offset)
         control("Collect surplus","collect",switches,"Only above positive targets")
         header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
         control("Station profile","profile",names(profiles),"Ware overrides take priority")
-        control("Pricing","price",prices,"Managed sales keep at least 10%")
+        control("Pricing","price",prices,"Managed default keeps 10% or more")
         control("Purchases","buy",buys,"Choose any saved X4 trade rule")
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")
@@ -491,7 +495,44 @@ local function dashboard(frame,b,offset)
                 end
                 override(3,"price",prices)
                 if item.buy then override(4,"buy",buys) end
-                if item.sell then override(5,"sell",sells) end
+                if item.sell then
+                    override(5,"sell",sells)
+                    local keep=cfg[k.."keep"]
+                    local reserve=t:addRow(true)
+                    reserve[1]:createText("   Sell all but")
+                    local edit=reserve[2]
+                    edit:createEditBox({description=item.name.." - units to keep"}):setText(keep~=nil and tostring(keep) or "")
+                    edit.handlers.onEditBoxDeactivated=function(_,input)
+                        if input==nil then return end
+                        local digits=input:match("^%s*(.-)%s*$")
+                        if digits=="" then
+                            if keep~=nil then update("keep",nil,k) end
+                            return
+                        end
+                        if digits:find("[, ]") then
+                            local groups=digits:gsub(" ",",")
+                            local tail=groups:match("^%d%d?%d?(,.*)$")
+                            if tail and tail:gsub(",%d%d%d","")=="" then digits=groups:gsub(",","") end
+                        end
+                        local n=digits:match("^%d+$") and tonumber(digits)
+                        if not n or n>2147483647 then
+                            status="Enter whole units from 0 to 2147483647 for "..item.name
+                            menu.refreshInfoFrame()
+                        elseif n~=keep then
+                            update("keep",n,k)
+                        end
+                    end
+                    button(reserve[3],"Clear override",function() update("keep",nil,k) end,keep~=nil)
+                    local note
+                    if keep==nil then
+                        local managed=(cfg[k.."price"] or station.get("price"))~=1 or (cfg[k.."sell"] or station.get("sell"))==-3
+                        note=managed and "Default (10% or more)" or "Native sell limit"
+                    elseif keep==0 then note="Sell all available stock"
+                    elseif not item.fill then note="Waiting for allocation"
+                    elseif keep>=item.cap then note="Keep entire allocation"
+                    else note="Units kept in stock" end
+                    reserve[4]:setColSpan(2):createText(note)
+                end
             end
         end
     end

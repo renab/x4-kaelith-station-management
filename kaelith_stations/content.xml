@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<content id="kaelith_stations" name="Kaelith Station Management" author="Renab" version="011" date="2026-12-28" save="0" description="Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.">
+<content id="kaelith_stations" name="Kaelith Station Management" author="Renab" version="012" date="2026-12-28" save="0" description="Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices, per-ware reserves and faction rules.">
   <dependency version="800"/>
   <dependency id="SW Interworlds" optional="true"/>
   <dependency id="kuerteeUIExtensionsAndHUD" optional="true"/>
