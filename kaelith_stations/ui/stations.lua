@@ -332,14 +332,26 @@ local function button(cell,title,fn,active)
 end
 local function dropdown(cell,options,value,fn,inherit)
     local choices={}
-    if inherit then choices[1]=option("inherit",inherit) end
+    if inherit then
+        choices[1]=option("inherit",value==nil and inherit or ("Clear override - "..inherit))
+    else
+        choices[1]=option("reset","Reset to default")
+    end
     for _,v in ipairs(options) do choices[#choices+1]=v end
     local start=value==nil and "inherit" or tostring(value)
     local valid=false
     for _,v in ipairs(choices) do if v.id==start then valid=true end end
     if not valid then choices[#choices+1]=option(start,"Rule missing - internal") end
     cell:createDropDown(choices,{startOption=start,height=Helper.standardButtonHeight}):setTextProperties({fontsize=Helper.standardFontSize})
-    cell.handlers.onDropDownConfirmed=function(_,id) fn(tonumber(id)) end
+    cell.handlers.onDropDownConfirmed=function(_,id)
+        if (inherit and id=="inherit") or (not inherit and id=="reset") then
+            fn(nil)
+            return
+        end
+        for _,v in ipairs(options) do
+            if id==v.id and tonumber(id) then fn(tonumber(id)); return end
+        end
+    end
 end
 local page,selected
 local function go(where,station)

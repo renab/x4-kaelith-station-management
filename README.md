@@ -1,6 +1,10 @@
 # Kaelith Station Management
 
-X4: Foundations · Renab · 0.10
+X4: Foundations Â· Renab Â· 0.11
+
+Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
+
+[Download 0.11](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.11.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 
@@ -8,7 +12,7 @@ Open Player Information / Account Management / Station Management. Starts paused
 
 ## Installation
 
-Copy the `kaelith_stations` directory into X4’s `extensions` directory. The file `extensions/kaelith_stations/content.xml` should be directly inside the mod directory. Check dependencies in the manifest and enable the mod in Extensions. Restart X4. Back up your saves first.
+Copy the `kaelith_stations` directory into X4â€™s `extensions` directory. The file `extensions/kaelith_stations/content.xml` should be directly inside the mod directory. Check dependencies in the manifest and enable the mod in Extensions. Restart X4. Back up your saves first.
 
 [Mod documentation](kaelith_stations/README.md)
 
