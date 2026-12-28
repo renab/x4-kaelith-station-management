@@ -23,10 +23,29 @@ with tempfile.TemporaryDirectory() as tmp:
         E.XMLSchema(E.parse(str(root/schema))).assertValid(E.parse(str(mod/doc)))
         print('Schema OK:',doc)
     E.parse(str(mod/'content.xml'))
+# Exercise the contract between the scheduled scan, the manual scan and Lua.
+md=E.parse(str(mod/'md/kaelith_stations.xml'))
+market=md.find(".//library[@name='Market']")
+assert len(md.findall(".//include_actions[@ref='Market']"))==2
+assert market.find('.//find_sector_in_range').get('maxdistance')=='$factory.tradenpc.skill.management / 3'
+searches=market.findall('.//find_buy_offer')
+assert len(searches)==2
+for search in searches:
+    buyer=search.find('match_buyer')
+    assert buyer.get('tradesknownto')=='faction.player' and buyer.get('excluded')=='$factory'
+    assert search.get('space')=='$marketSector' and search.get('wares')=='$sale.ware'
+assert searches[0].find('match_buyer').get('negateownerfilter')=='$sale.restriction.inverted'
+assert searches[1].find('match_buyer').get('owner') is None
+guard=market.find(".//do_for_each[@name='$bid']/do_if").get('value')
+for gate in ('$bid.available','$bid.amount gt 0','$bid.unitprice gt $best','not $bid.buyer.isplayerowned',
+             'not $bid.ismission','$bid.cantradewith.{$factory}'):
+    assert gate in guard
+assert market.find(".//set_value[@name='$book.{$key}']").get('exact')=='($best / 1Cr)i'
+print('Market scan contract passed')
 lua=c.CDLL(str(game/'lua51_64.dll'))
 lua.luaL_newstate.restype=c.c_void_p
 lua.lua_tolstring.restype=c.c_char_p
-for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua'):
+for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua'):
     state=c.c_void_p(lua.luaL_newstate())
     try:
         lua.luaL_openlibs(state)

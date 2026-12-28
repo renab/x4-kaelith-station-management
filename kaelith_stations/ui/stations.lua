@@ -30,15 +30,24 @@ end
 local key = "$KaelithStations_v1"
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max
 local function player() return ConvertStringTo64Bit(tostring(C.GetPlayerID())) end
-local function read()
-    local raw = GetNPCBlackboard(player(), key) or {}
+local function read(board)
+    local raw = GetNPCBlackboard(player(), board or key) or {}
     local cfg = {}
     for name, value in pairs(raw) do
         cfg[tostring(name):gsub("^%$", "")] = tonumber(value)
     end
     return cfg
 end
-local function save(cfg) SetNPCBlackboard(player(), key, cfg) end
+local function save(cfg)
+    cfg.market=nil
+    for name,value in pairs(cfg) do
+        if value==6 and (name=="price" or name:match("_price$")) then
+            cfg.market=1
+            break
+        end
+    end
+    SetNPCBlackboard(player(), key, cfg)
+end
 local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
     profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1 }
 local function setting(cfg, prefix, field)
@@ -221,14 +230,45 @@ local function quote(item,mode,buy)
     return buy and floor(v) or ceil(v)
 end
 local function warekey(a,item) return a.p.."w_"..item.w.."_" end
-local function trade(a,item,cfg,r,restore)
+-- Market data is supplied by MD on the same review tick. A zero bid means
+-- the search completed without a buyer. Missing data is not a zero bid.
+local marketKey = "$KaelithMarket_v1"
+local function marketQuote(item,cfg,k,book)
+    local stockPrice=quote(item,2,false)
+    if not stockPrice then return end
+    local low=min(item.hi,max(item.lo,cfg[k.."floor"] or item.lo))
+    local bid,now=book[k],book.stamp
+    local since,last=k.."since",k.."laststock"
+    if not now or not bid or bid>0 then
+        cfg[since],cfg[last]=nil,nil
+        return max(low,min(item.hi,bid and bid>0 and floor(bid) or stockPrice))
+    end
+    -- Step down by 5% of the ware price span per five game minutes.
+    -- Repeated Run now clicks do not accelerate the discount.
+    if not cfg[last] or item.stock<cfg[last] or not cfg[since] or now<cfg[since] then
+        cfg[since]=now
+    end
+    cfg[last]=item.stock
+    local steps=floor((now-cfg[since])/300)
+    return max(low,stockPrice-steps*max(1,ceil((item.hi-item.lo)*0.05)))
+end
+local function trade(a,item,cfg,r,restore,book)
     local k,w,u = warekey(a,item),item.w,a.u
     local function get(field) return cfg[k..field] or a.get(field) end
     local mode = restore and 1 or get("price")
+    local ask
+    if mode==6 and item.sell then
+        ask=marketQuote(item,cfg,k,book)
+    else
+        cfg[k.."since"],cfg[k.."laststock"]=nil,nil
+    end
     for _,side in ipairs({"buy","sell"}) do
         local buy = side=="buy"
         local pk,rk=k.."oldprice"..side,k.."oldrule"..side
         local price = mode~=1 and item[side] and quote(item,mode,buy)
+        if ask and price then
+            price=buy and max(item.lo,min(price,ask-1)) or ask
+        end
         if price then
             local manual = HasContainerWarePriceOverride(a.id,w,buy)
             local current = GetContainerWarePrice(a.id,w,buy)
@@ -289,10 +329,11 @@ local function review(restore)
     local funded,swept,errors=0,0,0
     if not restore then funded,swept=finance(list,cfg) end
     local r=rules()
+    local book=cfg.market==1 and not restore and read(marketKey) or {}
     for _,a in ipairs(list) do
         if not a.site and a.cash then
             local ok,err=pcall(function()
-                for _,item in ipairs(wares(a)) do trade(a,item,cfg,r,restore) end
+                for _,item in ipairs(wares(a)) do trade(a,item,cfg,r,restore,book) end
             end)
             if not ok then errors=errors+1; fault(a.code.." "..tostring(err)) end
         end
@@ -322,7 +363,7 @@ local function names(list)
     for i,label in ipairs(list) do out[i]=option(i,type(label)=="table" and label[1] or label) end
     return out
 end
-local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread"})
+local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread","Market Competitive"})
 local switches={option(1,"On"),option(0,"Off")}
 local function policies(r,sell)
     local t={option(0,"Unmanaged"),option(-2,"Player only"),option(-1,"Unrestricted")}
@@ -409,7 +450,12 @@ local function dashboard(frame,b,offset)
         update("active",active and 0 or 1,"")
     end,active or not block)
     button(nav[3],active and "Run now" or "Restore ware settings",function()
-        run(not active)
+        if active and read().market==1 then
+            status="Requested a fresh market review."
+            AddUITriggeredEvent("KaelithStations","ReviewNow",1)
+        else
+            run(not active)
+        end
         menu.refreshInfoFrame()
     end,not busy())
     if page=="list" then
@@ -483,6 +529,7 @@ local function dashboard(frame,b,offset)
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")
         if station and not station.site then
+            local marketView=cfg.market==1 and read(marketKey) or {}
             header(t,"Ware overrides   /   Stock level, pricing, purchase rule and sales rule")
             for _,item in ipairs(wares(station)) do
                 local k=warekey(station,item)
@@ -532,6 +579,28 @@ local function dashboard(frame,b,offset)
                     elseif keep>=item.cap then note="Keep entire allocation"
                     else note="Units kept in stock" end
                     reserve[4]:setColSpan(2):createText(note)
+                    if (cfg[k.."price"] or station.get("price"))==6 then
+                        local minprice=cfg[k.."floor"]
+                        local line=t:addRow(true)
+                        line[1]:createText("   Min sale (Cr)")
+                        line[2]:createEditBox({description="Whole credits per unit of "..item.name}):setText(minprice and tostring(minprice) or "")
+                        line[2].handlers.onEditBoxDeactivated=function(_,input)
+                            if input==nil then return end
+                            local value=input:match("^%s*(.-)%s*$")
+                            if value=="" then update("floor",nil,k) return end
+                            local n=value:match("^%d+$") and tonumber(value)
+                            if n and n>=item.lo and n<=item.hi then
+                                update("floor",n,k)
+                            else
+                                status="Enter "..item.lo.." to "..item.hi.." whole credits for "..item.name
+                                menu.refreshInfoFrame()
+                            end
+                        end
+                        button(line[3],"Clear floor",function() update("floor",nil,k) end,minprice~=nil)
+                        local bid=marketView[k]
+                        local label=not bid and "Awaiting offer scan" or bid==0 and "No external bid" or "Best bid "..bid.." Cr"
+                        line[4]:setColSpan(2):createText(label.."  /  Min "..(minprice or item.lo))
+                    end
                 end
             end
         end

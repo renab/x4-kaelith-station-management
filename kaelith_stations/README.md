@@ -1,4 +1,4 @@
-# Kaelith Station Management 0.12
+# Kaelith Station Management 0.13
 
 A standalone extension for X4 8.00. It uses the native Accounts screen and the game's own station estimates. There is no dependency on Finance Hub, Warehouse Fleets, Trade Analytics or SirNukes. It leaves trader AI, storage allocation, mining orders and production recipes alone.
 
@@ -20,6 +20,16 @@ A standalone extension for X4 8.00. It uses the native Accounts screen and the g
 ## Prices and permission rules
 
 Only existing wares and applicable offer sides are managed. Add missing trade wares or offers in Logical Station Overview first. Stock-based bids and asking prices fall as stock fills, within each ware's native range. Prioritize supply raises prices, Clear stock lowers them, and Midpoint spread uses a fixed bid and ask around the midpoint. Without an explicit reserve, managed pricing or Surplus exports keeps at least 10% of allocated stock and respects a higher original manual reserve. No allocation means no calculated price.
+
+### Market Competitive
+
+Choose **Market Competitive** under **Pricing** for a station or global default, or select it for individual products under **Ware overrides**. A ware override takes priority. Existing saves keep their current selections. With automation enabled, choose **Run now** to request a fresh scan or wait for the next one-minute review. Reopen the panel to see the latest bid.
+
+The scan checks current sell offers against known external bids in sectors within the manager's gate range. It uses the station's current sale restrictions. A rule change can take another review to affect the scan. The asking price follows the best available bid rounded down to whole credits. A 103.82 Cr bid gives a 103 Cr ask. A small bid can set the price. Individual traders still check their own routes, cargo, blacklists and offer availability.
+
+Set **Min sale (Cr)** per ware to prevent selling below your chosen price. Enter whole credits within the ware's range. **Clear floor** uses the game's minimum. If no eligible bid exists, the stock-based ask falls by 5% of the native price span, rounded up, per five game minutes without a stock decrease. A lower stock reading or a new bid resets the discount. Missing scan data uses stock-based pricing with the floor. Purchases remain stock based, capped one credit below the ask when the native minimum allows.
+
+For HK Ore Refinery I, set Ore and Refined Metals individually to **Market Competitive**. Leave **Sell all but** at 35,000 and 0 respectively. Surplus exports, faction rules and minimum prices can each restrict sales. Changing pricing leaves these reserves intact.
 
 ### Per-ware reserves
 

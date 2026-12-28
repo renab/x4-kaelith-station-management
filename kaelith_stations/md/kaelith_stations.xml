@@ -1,13 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
 <mdscript name="KaelithStationManagement">
   <cues>
+    <!-- Match the numeric player blackboard settings used by stations.lua.
+         Each review replaces the snapshot so vanished orders cannot linger. -->
+    <library name="Market">
+      <actions>
+        <set_value name="$cfg" exact="@player.entity.$KaelithStations_v1"/>
+        <do_if value="@$cfg.$active == 1 and @$cfg.$market == 1">
+          <set_value name="$book" exact="table[$stamp = (player.age / 1s)i]"/>
+          <find_station name="$stations" space="player.galaxy" owner="faction.player" multiple="true"/>
+          <do_for_each name="$factory" in="$stations">
+            <do_if value="not $factory.isoperational or not $factory.tradenpc or not $factory.sector"><continue/></do_if>
+            <substitute_text text="$code" source="$factory.idcode"><replace string="'-'" with="''"/></substitute_text>
+            <set_value name="$prefix" exact="'$s' + $code + '_'"/>
+            <set_value name="$mode" exact="if $cfg.{$prefix + 'price'}? then $cfg.{$prefix + 'price'} else @$cfg.$price"/>
+            <set_value name="$sectors" exact="null"/>
+            <find_sell_offer seller="$factory" result="$sales" multiple="true" unbundle="true"/>
+            <do_for_each name="$sale" in="$sales">
+              <set_value name="$key" exact="$prefix + 'w_' + $sale.ware.id + '_'"/>
+              <do_if value="(if $cfg.{$key + 'price'}? then $cfg.{$key + 'price'} else $mode) != 6 or not $sale.available or $sale.amount le 0"><continue/></do_if>
+              <do_if value="not $sectors">
+                <find_sector_in_range name="$sectors" object="$factory" maxdistance="$factory.tradenpc.skill.management / 3" known="true" multiple="true"/>
+                <do_if value="not $sectors.indexof.{$factory.sector}"><append_to_list name="$sectors" exact="$factory.sector"/></do_if>
+              </do_if>
+              <set_value name="$best" exact="0Cr"/>
+              <do_for_each name="$marketSector" in="$sectors">
+                <!-- The native unrestricted search omits the owner filter entirely. -->
+                <do_if value="@$sale.restriction.factions.count">
+                  <find_buy_offer result="$bids" space="$marketSector" wares="$sale.ware" tradepartner="$factory" multiple="true">
+                    <match_buyer owner="$sale.restriction.factions" negateownerfilter="$sale.restriction.inverted" tradesknownto="faction.player" excluded="$factory"/>
+                  </find_buy_offer>
+                </do_if>
+                <do_else>
+                  <find_buy_offer result="$bids" space="$marketSector" wares="$sale.ware" tradepartner="$factory" multiple="true">
+                    <match_buyer tradesknownto="faction.player" excluded="$factory"/>
+                  </find_buy_offer>
+                </do_else>
+                <do_for_each name="$bid" in="$bids">
+                  <do_if value="$bid.available and $bid.amount gt 0 and $bid.unitprice gt $best and not $bid.ismission and @$bid.buyer.isoperational and not $bid.buyer.isplayerowned and $bid.cantradewith.{$factory}">
+                    <set_value name="$best" exact="$bid.unitprice"/>
+                  </do_if>
+                </do_for_each>
+              </do_for_each>
+              <set_value name="$book.{$key}" exact="($best / 1Cr)i"/>
+            </do_for_each>
+          </do_for_each>
+          <set_value name="player.entity.$KaelithMarket_v1" exact="$book"/>
+        </do_if>
+        <do_else><remove_value name="player.entity.$KaelithMarket_v1"/></do_else>
+        <raise_lua_event name="'KaelithStations.Review'"/>
+      </actions>
+    </library>
     <cue name="Review" instantiate="true" checkinterval="60s" namespace="this">
       <conditions>
         <check_value value="player.entity.exists"/>
       </conditions>
-      <actions>
-        <raise_lua_event name="'KaelithStations.Review'"/>
-      </actions>
+      <actions><include_actions ref="Market"/></actions>
+    </cue>
+    <cue name="ReviewNow" instantiate="true" namespace="this">
+      <conditions>
+        <event_ui_triggered screen="'KaelithStations'" control="'ReviewNow'"/>
+        <check_value value="player.entity.exists"/>
+      </conditions>
+      <actions><include_actions ref="Market"/></actions>
     </cue>
   </cues>
 </mdscript>
