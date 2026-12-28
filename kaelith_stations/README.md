@@ -1,4 +1,6 @@
-# Kaelith Station Management 0.13
+# Kaelith Station Management 0.14
+
+**0.14 scanner fix** checks each stocked ware against its ordinary station sell offer, including resource surpluses. Existing saves keep their pricing, rules and reserves. Restart X4, load the save and wait one game minute or choose **Run now**. Reopen Station Management to view the result. **No sell offer** means the station lacks an offer for that ware. **No external bid** means the scan completed without an eligible buyer.
 
 A standalone extension for X4 8.00. It uses the native Accounts screen and the game's own station estimates. There is no dependency on Finance Hub, Warehouse Fleets, Trade Analytics or SirNukes. It leaves trader AI, storage allocation, mining orders and production recipes alone.
 

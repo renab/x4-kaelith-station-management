@@ -1,6 +1,8 @@
 # Kaelith Station Management
 
-X4: Foundations Â· Renab Â· 0.13
+X4: Foundations Â· Renab Â· 0.14
+
+**0.14 scanner fix** checks each stocked ware against its ordinary station sell offer, including resource surpluses. Existing saves keep their pricing, rules and reserves. Restart X4, load the save and wait one game minute or choose **Run now**. Reopen Station Management to view the result. **No sell offer** means the station lacks an offer for that ware. **No external bid** means the scan completed without an eligible buyer.
 
 **Market Competitive** follows the best known external bid within manager range. Choose it per ware or as a station or global default. Set **Min sale (Cr)** to protect your minimum price. Existing saves keep their pricing selections and reserves.
 
@@ -8,7 +10,7 @@ Under **Ware overrides**, enter the number of units to keep in **Sell all but**.
 
 Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
 
-[Download 0.13](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.13.zip)
+[Download 0.14](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.14.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 

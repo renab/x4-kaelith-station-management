@@ -28,12 +28,20 @@ md=E.parse(str(mod/'md/kaelith_stations.xml'))
 market=md.find(".//library[@name='Market']")
 assert len(md.findall(".//include_actions[@ref='Market']"))==2
 assert market.find('.//find_sector_in_range').get('maxdistance')=='$factory.tradenpc.skill.management / 3'
-searches=market.findall('.//find_buy_offer')
+assert market.find('.//find_station_by_true_owner').get('faction')=='faction.player'
+stock=market.find(".//do_for_each[@name='$ware']")
+assert stock.get('in')=='$factory.cargo.list'
+assert stock.find('find_sell_offer').attrib == dict(seller='$factory',wares='$ware',result='$sale',excludeempty='false')
+assert not market.findall('.//find_sell_offer[@unbundle]')
+assert stock.find("set_value[@name='$key']").get('exact')=="$prefix + 'w_' + $ware.id + '_'"
+assert stock.find("set_value[@name='$book.{$key}']") is not None
+assert any('nosale' in node.get('name') for node in stock.iter('set_value'))
+searches=stock.findall('.//find_buy_offer')
 assert len(searches)==2
 for search in searches:
     buyer=search.find('match_buyer')
     assert buyer.get('tradesknownto')=='faction.player' and buyer.get('excluded')=='$factory'
-    assert search.get('space')=='$marketSector' and search.get('wares')=='$sale.ware'
+    assert search.get('space')=='$marketSector' and search.get('wares')=='$ware' and 'tradepartner' not in search.attrib
 assert searches[0].find('match_buyer').get('negateownerfilter')=='$sale.restriction.inverted'
 assert searches[1].find('match_buyer').get('owner') is None
 guard=market.find(".//do_for_each[@name='$bid']/do_if").get('value')

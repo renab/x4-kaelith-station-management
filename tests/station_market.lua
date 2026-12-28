@@ -76,6 +76,29 @@ assert(prices.refinedmetals>base)
 book["$sLBT256_w_refinedmetals_"]=156
 tick()
 assert(prices.refinedmetals==156)
+-- In 0.13 a fresh timestamp could arrive with no ware keys. Simulate
+-- loading that save, then receiving a new automatic scan with physical stock.
+book={["$stamp"]=134887}
+menu.refreshInfoFrame()
+assert(minrow("ore")[4].label:find("Station not scanned"))
+book["$sLBT256_scan"]=1
+menu.refreshInfoFrame()
+assert(minrow("ore")[4].label:find("Check manager"))
+book["$sLBT256_scan"]=2
+book["$sLBT256_w_ore_nosale"]=1
+book["$sLBT256_w_refinedmetals_"]=0
+menu.refreshInfoFrame()
+assert(minrow("ore")[4].label:find("No sell offer"))
+assert(minrow("refinedmetals")[4].label:find("No external bid"))
+station.cargo.ore,station.cargo.refinedmetals=99810,57552
+book={["$stamp"]=134933,["$sLBT256_scan"]=2,["$sLBT256_w_ore_"]=43,["$sLBT256_w_refinedmetals_"]=107}
+tick()
+menu.refreshInfoFrame()
+assert(minrow("refinedmetals")[4].label:find("Best bid 107 Cr"))
+assert(prices.ore==43 and prices.refinedmetals==107)
+assert(limits.ore==35000 and limits.refinedmetals==0)
+assert(cfg.sLBT256_w_ore_keep==35000 and cfg.sLBT256_w_refinedmetals_keep==0)
+print("PASS: timestamp-only save recovery, diagnostics, new bids and retained reserves")
 book={}
 tick()
 assert(prices.refinedmetals~=156)

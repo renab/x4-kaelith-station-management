@@ -598,7 +598,15 @@ local function dashboard(frame,b,offset)
                         end
                         button(line[3],"Clear floor",function() update("floor",nil,k) end,minprice~=nil)
                         local bid=marketView[k]
-                        local label=not bid and "Awaiting offer scan" or bid==0 and "No external bid" or "Best bid "..bid.." Cr"
+                        local label
+                        if bid then
+                            label=bid==0 and "No external bid" or "Best bid "..bid.." Cr"
+                        elseif item.stock==0 then label="No stock"
+                        elseif not marketView.stamp then label="Awaiting offer scan"
+                        elseif marketView[k.."nosale"] then label="No sell offer"
+                        elseif marketView[station.p.."scan"]==1 then label="Check manager"
+                        elseif not marketView[station.p.."scan"] then label="Station not scanned"
+                        else label="Ware not scanned" end
                         line[4]:setColSpan(2):createText(label.."  /  Min "..(minprice or item.lo))
                     end
                 end

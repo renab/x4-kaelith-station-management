@@ -8,31 +8,43 @@
         <set_value name="$cfg" exact="@player.entity.$KaelithStations_v1"/>
         <do_if value="@$cfg.$active == 1 and @$cfg.$market == 1">
           <set_value name="$book" exact="table[$stamp = (player.age / 1s)i]"/>
-          <find_station name="$stations" space="player.galaxy" owner="faction.player" multiple="true"/>
+          <find_station_by_true_owner name="$stations" space="player.galaxy" faction="faction.player" multiple="true"/>
+          <set_value name="$book.$stations" exact="$stations.count"/>
           <do_for_each name="$factory" in="$stations">
-            <do_if value="not $factory.isoperational or not $factory.tradenpc or not $factory.sector"><continue/></do_if>
             <substitute_text text="$code" source="$factory.idcode"><replace string="'-'" with="''"/></substitute_text>
             <set_value name="$prefix" exact="'$s' + $code + '_'"/>
+            <set_value name="$book.{$prefix + 'scan'}" exact="1"/>
+            <do_if value="not $factory.isoperational or not $factory.tradenpc or not $factory.sector"><continue/></do_if>
+            <set_value name="$book.{$prefix + 'scan'}" exact="2"/>
             <set_value name="$mode" exact="if $cfg.{$prefix + 'price'}? then $cfg.{$prefix + 'price'} else @$cfg.$price"/>
             <set_value name="$sectors" exact="null"/>
-            <find_sell_offer seller="$factory" result="$sales" multiple="true" unbundle="true"/>
-            <do_for_each name="$sale" in="$sales">
-              <set_value name="$key" exact="$prefix + 'w_' + $sale.ware.id + '_'"/>
-              <do_if value="(if $cfg.{$key + 'price'}? then $cfg.{$key + 'price'} else $mode) != 6 or not $sale.available or $sale.amount le 0"><continue/></do_if>
+            <!-- Start with physical stock, including inputs explicitly sold as
+                 surplus. Use the commander's ordinary cargo offer, even if its
+                 remaining quantity is temporarily reserved. Never unbundle it. -->
+            <do_for_each name="$ware" in="$factory.cargo.list">
+              <set_value name="$key" exact="$prefix + 'w_' + $ware.id + '_'"/>
+              <set_value name="$pricing" exact="if $cfg.{$key + 'price'}? then $cfg.{$key + 'price'} else $mode"/>
+              <do_if value="$pricing != 6"><continue/></do_if>
+              <find_sell_offer seller="$factory" wares="$ware" result="$sale" excludeempty="false"/>
+              <do_if value="not @$sale.exists or $sale.seller != $factory or $sale.ware != $ware">
+                <set_value name="$book.{$key + 'nosale'}" exact="1"/>
+                <continue/>
+              </do_if>
               <do_if value="not $sectors">
                 <find_sector_in_range name="$sectors" object="$factory" maxdistance="$factory.tradenpc.skill.management / 3" known="true" multiple="true"/>
                 <do_if value="not $sectors.indexof.{$factory.sector}"><append_to_list name="$sectors" exact="$factory.sector"/></do_if>
               </do_if>
+              <set_value name="$book.{$prefix + 'sectors'}" exact="$sectors.count"/>
               <set_value name="$best" exact="0Cr"/>
               <do_for_each name="$marketSector" in="$sectors">
                 <!-- The native unrestricted search omits the owner filter entirely. -->
                 <do_if value="@$sale.restriction.factions.count">
-                  <find_buy_offer result="$bids" space="$marketSector" wares="$sale.ware" tradepartner="$factory" multiple="true">
+                  <find_buy_offer result="$bids" space="$marketSector" wares="$ware" multiple="true">
                     <match_buyer owner="$sale.restriction.factions" negateownerfilter="$sale.restriction.inverted" tradesknownto="faction.player" excluded="$factory"/>
                   </find_buy_offer>
                 </do_if>
                 <do_else>
-                  <find_buy_offer result="$bids" space="$marketSector" wares="$sale.ware" tradepartner="$factory" multiple="true">
+                  <find_buy_offer result="$bids" space="$marketSector" wares="$ware" multiple="true">
                     <match_buyer tradesknownto="faction.player" excluded="$factory"/>
                   </find_buy_offer>
                 </do_else>
@@ -42,6 +54,7 @@
                   </do_if>
                 </do_for_each>
               </do_for_each>
+              <!-- Whole credits. A zero here means a completed scan. -->
               <set_value name="$book.{$key}" exact="($best / 1Cr)i"/>
             </do_for_each>
           </do_for_each>
