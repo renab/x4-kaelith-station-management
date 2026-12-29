@@ -1,6 +1,8 @@
 # Kaelith Station Management
 
-X4: Foundations Â· Renab Â· 0.19
+X4: Foundations Â· Renab Â· 0.20
+
+**0.20** checks Logistics Guidance direction for export-only traders and hubs while keeping sector limits separate.
 
 **0.19 Manufacturing supply** extends cashless Internal Distribution to production resources and intermediate wares. It also works with existing Market Competitive inputs set to player-only purchases (-2). Leave automation and **Cashless restocking** on. Restart X4 and load your save, then choose **Run now** or wait for the next review. No account or pricing changes are required.
 
@@ -34,7 +36,7 @@ Under **Ware overrides**, enter the number of units to keep in **Sell all but**.
 
 Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
 
-[Download 0.19](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.19.zip)
+[Download 0.20](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.20.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 

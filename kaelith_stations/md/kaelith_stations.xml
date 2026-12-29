@@ -139,7 +139,7 @@
             <do_if value="not $needs.count"><continue/></do_if>
             <do_for_each name="$t" in="$hub.subordinates">
               <do_if value="not @$t.isoperational or not $t.isplayerowned or not $t.pilot or $t.commander != $hub or $t.assignment != assignment.trade or @$t.defaultorder.id != 'TradeRoutine' or $t.order != $t.defaultorder or $t.orders.count or $t.hasorderloop or $t.boardingoperation or $t.subordinategroupdockoverride or $t == player.occupiedship or $t == player.controlled or not $t.sector or $t.travel.active or $t.travel.charging or ($t.assigneddock and not $t.dock) or $t.hullpercentage lt 90 or ($t.lastattacktime ge 0s and $t.lastattacktime + 1min gt player.age) or $t.cargo.list.count or @$t.defaultorder.$tradeforbuildstorage"><continue/></do_if>
-              <do_if value="@global.$v1024_logGuideTradeRangeTable.{$t} == 'export' or @global.$v1024_logGuideTradeRangeTable.{$hub} == 'export'"><continue/></do_if>
+              <do_if value="@global.$v1024_logGuideTradeDirectionTable.{$t} == 'export' or @global.$v1024_logGuideTradeDirectionTable.{$hub} == 'export'"><continue/></do_if>
               <set_value name="$stats.$idle" operation="add" exact="1"/>
               <set_value name="$group" exact="if $t.primarypurpose == purpose.fight then blacklistgroup.military else blacklistgroup.civilian"/>
               <set_value name="$range" exact="if @global.$v1024_logGuideTradeRangeTable.{$hub} == 'sector' then 0 else [0, @$t.defaultorder.$maxbuy].max"/>

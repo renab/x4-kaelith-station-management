@@ -6,6 +6,11 @@ from zipfile import ZipFile
 root = Path(__file__).resolve().parents[1]
 rel = 'kaelith_stations/md/kaelith_stations.xml'
 doc = ET.parse(root / rel)
+conditions = [node.get('value', '') for node in doc.iter('do_if')]
+assert any(all("@global.$v1024_logGuideTradeDirectionTable.{%s} == 'export'" % key in c
+               for key in ('$t', '$hub')) for c in conditions)
+assert not any('TradeRangeTable' in c and "'export'" in c for c in conditions)
+assert any("TradeRangeTable.{$hub} == 'sector'" in node.get('exact', '') for node in doc.iter('set_value'))
 with ZipFile(root / 'Kaelith-Station-Management-0.16.zip') as previous:
     old = ET.fromstring(previous.read("extensions/" + rel))
     for query in (".//library[@name='Market']", ".//cue[@name='Review']", ".//cue[@name='ReviewNow']"):

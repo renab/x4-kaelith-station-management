@@ -1,4 +1,6 @@
-# Kaelith Station Management 0.19
+# Kaelith Station Management 0.20
+
+**0.20** checks Logistics Guidance direction for export-only traders and hubs while keeping sector limits separate.
 
 **0.19 Manufacturing supply** extends cashless Internal Distribution to production resources and intermediate wares. It also works with existing Market Competitive inputs set to player-only purchases (-2). Leave automation and **Cashless restocking** on. Restart X4 and load your save, then choose **Run now** or wait for the next review. No account or pricing changes are required.
 
