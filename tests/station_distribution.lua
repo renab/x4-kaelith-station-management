@@ -30,6 +30,11 @@ function GetNPCBlackboard(_,key)
 end
 cfg={active=1,funds=0,build=0,sSAM385_buy=-1,sSAM385_sell=-1,
     sSAM385_w_rhydoniumcell_buy=-1,sSAM385_w_rhydoniumcell_keep=35}
+local sent=0
+function AddUITriggeredEvent(screen,control)
+    assert(screen=="KaelithStations" and control=="Dispatch" and rules.buyrhydoniumcell==42)
+    sent=sent+1
+end
 local function row(label)
     for _,r in ipairs(screen.rows) do if r[1].label==label then return r end end
     error(label)
@@ -40,6 +45,13 @@ row("SAM-385   Manage")[1].handlers.onClick()
 row("Pricing")[2].handlers.onDropDownConfirmed(nil,"7")
 assert(cfg.market==1 and row("rhydoniumcell")[4].label=="Player only (max)")
 tick()
+assert(sent==1)
+row("Cashless restocking")[2].handlers.onDropDownConfirmed(nil,"0")
+tick()
+assert(sent==1 and cfg.sSAM385_cashless==0)
+row("Cashless restocking")[2].handlers.onDropDownConfirmed(nil,"1")
+tick()
+assert(sent==2)
 assert(buyPrice==14390 and sellPrice==12389 and rules.sellrhydoniumcell==-1)
 assert(limits.rhydoniumcell==35 and cfg.sSAM385_w_rhydoniumcell_buy==-1)
 row("   Min sale (Cr)")[2].handlers.onEditBoxDeactivated(nil,"13000")
@@ -52,6 +64,7 @@ tick()
 assert(buyPrice==14390 and sellPrice==13000 and rules.sellrhydoniumcell==42)
 row("rhydoniumcell")[3].handlers.onDropDownConfirmed(nil,"6")
 tick()
+assert(sent==4)
 assert(buyPrice<sellPrice and rules.buyrhydoniumcell==-1 and limits.rhydoniumcell==0)
 row("rhydoniumcell")[3].handlers.onDropDownConfirmed(nil,"7")
 cfg.sSAM385_price=2
@@ -67,5 +80,6 @@ local failure
 function DebugError(msg) failure=msg end
 cfg.active=1
 tick()
+assert(sent==5)
 assert(failure and failure:find("Player%-only purchases") and buyPrice==13790)
 print("PASS: SAM-385 player-only maximum bids, market asks, floors, reserves, switching and restore")

@@ -51,7 +51,7 @@ local function save(cfg)
     SetNPCBlackboard(player(), key, cfg)
 end
 local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
-    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1 }
+    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1 }
 local function setting(cfg, prefix, field)
     return cfg[prefix..field] or cfg[field] or defaults[field]
 end
@@ -343,6 +343,7 @@ local function review(restore)
     end
     if busy() then status="Pending transfers. Confirm or cancel in Accounts first." return end
     local list=stations(cfg)
+    local dispatch=false
     local funded,swept,errors=0,0,0
     if not restore then funded,swept=finance(list,cfg) end
     local r=rules()
@@ -350,7 +351,11 @@ local function review(restore)
     for _,a in ipairs(list) do
         if not a.site and a.cash then
             local ok,err=pcall(function()
-                for _,item in ipairs(wares(a)) do trade(a,item,cfg,r,restore,book) end
+                for _,item in ipairs(wares(a)) do
+                    trade(a,item,cfg,r,restore,book)
+                    local mode=cfg[warekey(a,item).."price"] or a.get("price")
+                    if mode==distribution and item.buy and a.get("cashless")==1 then dispatch=true end
+                end
             end)
             if not ok then errors=errors+1; fault(a.code.." "..tostring(err)) end
         end
@@ -358,6 +363,10 @@ local function review(restore)
     if restore then cfg.active=0 end
     save(cfg)
     status=restore and "Paused. Restored tracked ware settings." or ("Funded "..money(funded).."     Collected "..money(swept))
+    -- Dispatch follows verified player-only rules and successful reserve updates.
+    if dispatch and not restore and cfg.active==1 and cfg.market==1 and errors==0 then
+        AddUITriggeredEvent("KaelithStations","Dispatch",1)
+    end
     if errors>0 then status=status.."   Check debug log ("..errors..")" end
 end
 local function run(restore)
@@ -546,6 +555,7 @@ local function dashboard(frame,b,offset)
         header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
         control("Station profile","profile",names(profiles),"Ware overrides take priority")
         control("Pricing","price",prices,"Managed default keeps 10% or more")
+        control("Cashless restocking","cashless",switches,"Internal Distribution trade wares only")
         control("Purchases","buy",buys,get("price")==distribution and "Player only for internal distribution" or "Choose any saved X4 trade rule")
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")

@@ -1,4 +1,10 @@
-# Kaelith Station Management 0.16
+# Kaelith Station Management 0.17
+
+**0.17 Cashless restocking** supplements Internal Distribution when the station account limits native buy orders. Restart X4 and load your current save. Existing Internal Distribution hubs use it automatically while automation is active. Under **Station Management > Manage**, set **Cashless restocking** to Off to use funded orders alone. This switch also has a global default. No operating account settings change automatically.
+
+Each successful review checks the player-only buy rule, including for empty buy offers. It leaves funded demand to the manager. For the uncovered share it assigns an idle, empty Trade for Commander ship to collect real goods from a player station with an eligible sell offer. Trade wares with the lowest stock relative to their shortfall get priority. The ship's ware selection, purchase range, blacklists, available cargo space and the supplier's Sell all but reserve still apply. The hub needs a manager and appropriate storage and docks. Another Internal Distribution hub for that ware is excluded as a source.
+
+The script reserves a zero-credit delivery before ordering pickup. It allows one supplemental shipment per hub and ware at a time. Existing runs finish after you pause automation or change modes. Look for **Internal Distribution - dispatched** in the general logbook. This confirms assignment, not arrival. Check inventory and the ship's orders to confirm delivery. The normal buy quantity in the station UI can remain low. External sales continue to use Market Competitive pricing and your configured rules and minimums.
 
 **0.16 Internal Distribution** lets a trade station source goods from your own factories at the maximum buy price while selling at Market Competitive prices. Restart X4, load your existing save and open **Station Management > Manage > Pricing > Internal Distribution**. With automation enabled, choose **Run now** or wait one game minute.
 
