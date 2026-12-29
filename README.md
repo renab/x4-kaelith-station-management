@@ -1,6 +1,10 @@
 # Kaelith Station Management
 
-X4: Foundations Â· Renab Â· 0.17
+X4: Foundations Â· Renab Â· 0.18
+
+**0.18 Cashless dispatch fix** reads the station's trade ware list even when a ware is out of stock. It checks supplier membership using the engine's ware lookup. Existing Internal Distribution settings carry over. Restart X4, load your save and select **Run now** or wait one game minute. Look for **Internal Distribution - dispatched** in the general logbook to confirm an assignment.
+
+For troubleshooting, the save retains the most recent dispatch review in `global.$KaelithDispatch_v1`. Each station entry records trade wares, eligible wares, verified player-only bids, shortfalls, idle ships, route checks passed, supply matches, temporary offers, delivery reservations and paired orders sent. The snapshot is replaced each review. It does not count completed deliveries.
 
 **0.17 Cashless restocking** supplements Internal Distribution when the station account limits native buy orders. Restart X4 and load your current save. Existing Internal Distribution hubs use it automatically while automation is active. Under **Station Management > Manage**, set **Cashless restocking** to Off to use funded orders alone. This switch also has a global default. No operating account settings change automatically.
 
@@ -24,7 +28,7 @@ Under **Ware overrides**, enter the number of units to keep in **Sell all but**.
 
 Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
 
-[Download 0.17](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.17.zip)
+[Download 0.18](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.18.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 

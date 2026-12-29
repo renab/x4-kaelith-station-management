@@ -16,6 +16,22 @@ body = ET.tostring(dispatch, encoding='unicode')
 def expr(key):
     return dispatch.find(f".//set_value[@name='${key}']").get('exact')
 
+# 0.17 accepted a bare warelist, which is not an iterable MD script list.
+# Exercise both ends of the selection, including empty-stock trade wares.
+loop = dispatch.find(".//do_for_each[@name='$ware']")
+assert loop.get('in') == '$hub.tradewares.list'
+assert loop.find("find_buy_offer").get('wares') == '$ware'
+assert loop.find("append_to_list[@name='$needs']") is not None
+assert '$seller.tradewares.{$ware}.exists' in body
+assert '.tradewares.indexof' not in body
+for counter in ('eligible','bids','shortfalls','idle','routes','matches','offers','deliveries','sent'):
+    assert dispatch.find(f".//set_value[@name='$stats.${counter}'][@operation='add']") is not None
+with ZipFile(root / 'Kaelith-Station-Management-0.17.zip') as archive:
+    old = ET.fromstring(archive.read('extensions/' + rel))
+    assert archive.read('extensions/kaelith_stations/ui/stations.lua') == (root/'kaelith_stations/ui/stations.lua').read_bytes()
+    for key in ('reserved','gap','keep','surplus','cap','amount'):
+        assert expr(key) == old.find(f".//cue[@name='Dispatch']//set_value[@name='${key}']").get('exact')
+
 assert dispatch.find('.//find_buy_offer').get('excludeempty') == 'false'
 for guard in ('@$cfg.$active == 1','cashless','$hub.tradewares','!= 7',
               '$bid.restriction.factions.indexof.{faction.player}', '$bid.restriction.inverted',

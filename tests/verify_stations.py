@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with cat.with_suffix('.dat').open('rb') as data:
             for row in cat.read_bytes().splitlines():
                 name,n,*_=row.rsplit(b' ',3)
-                if name.endswith(b'.xsd'):
+                if name.endswith(b'.xsd') or name == b'libraries/scriptproperties.xml':
                     dest=root/name.decode()
                     dest.parent.mkdir(exist_ok=True,parents=True)
                     data.seek(pos)
@@ -23,6 +23,18 @@ with tempfile.TemporaryDirectory() as tmp:
         E.XMLSchema(E.parse(str(root/schema))).assertValid(E.parse(str(mod/doc)))
         print('Schema OK:',doc)
     E.parse(str(mod/'content.xml'))
+    # XSD validates expression syntax only. Also check the installed engine's
+    # return type and operators used for iterating station trade wares.
+    properties=E.parse(str(root/'libraries/scriptproperties.xml'))
+    kind=properties.find(".//property[@name='tradewares']").get('type')
+    operators={n.get('name'):n.get('type') for n in properties.findall(
+        f".//datatype[@name='{kind}']/property")}
+    assert kind=='warelist' and operators['list']=='list' and operators['{$ware}.exists']=='boolean'
+    dispatch=E.parse(str(mod/'md/kaelith_stations.xml')).find(".//cue[@name='Dispatch']")
+    loop=dispatch.find(".//do_for_each[@name='$ware']").get('in')
+    assert loop.startswith('$hub.tradewares.') and operators[loop.split('.')[-1]]=='list'
+    assert '$seller.tradewares.{$ware}.exists' in E.tostring(dispatch,encoding='unicode')
+    print('Trade ware property types OK')
 # Exercise the contract between the scheduled scan, the manual scan and Lua.
 md=E.parse(str(mod/'md/kaelith_stations.xml'))
 market=md.find(".//library[@name='Market']")
