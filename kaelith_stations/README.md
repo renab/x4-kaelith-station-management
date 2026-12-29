@@ -1,4 +1,10 @@
-# Kaelith Station Management 0.15
+# Kaelith Station Management 0.16
+
+**0.16 Internal Distribution** lets a trade station source goods from your own factories at the maximum buy price while selling at Market Competitive prices. Restart X4, load your existing save and open **Station Management > Manage > Pricing > Internal Distribution**. With automation enabled, choose **Run now** or wait one game minute.
+
+The mode verifies a player-only purchase rule before setting the maximum bid. This temporarily overrides any saved purchase rule for that ware. Changing pricing modes brings the configured purchase rule back. The buy price can exceed the sale price because the internal leg uses your own ships and stations. Use this on distribution hubs, since it also blocks external suppliers of inputs such as energy cells.
+
+Sales follow the existing external bid scan, fallback pricing and minimum sale price. Your sales rules and **Sell all but** reserves still apply. For an open market hub choose **Unrestricted** sales. Ware pricing overrides take priority over station and global defaults. Clear an existing ware pricing override to inherit the station mode. This update leaves current pricing selections and account budgets unchanged.
 
 **0.15 ware editor** shows four wares per page. Use **Next wares**, **Previous wares** or the alphabetical range selector under **Ware overrides**. Editing a reserve or minimum price keeps the current page open. Automation continues to review all wares. Existing settings carry over after restarting X4.
 

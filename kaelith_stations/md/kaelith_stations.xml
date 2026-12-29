@@ -24,7 +24,7 @@
             <do_for_each name="$ware" in="$factory.cargo.list">
               <set_value name="$key" exact="$prefix + 'w_' + $ware.id + '_'"/>
               <set_value name="$pricing" exact="if $cfg.{$key + 'price'}? then $cfg.{$key + 'price'} else $mode"/>
-              <do_if value="$pricing != 6"><continue/></do_if>
+              <do_if value="$pricing != 6 and $pricing != 7"><continue/></do_if>
               <find_sell_offer seller="$factory" wares="$ware" result="$sale" excludeempty="false"/>
               <do_if value="not @$sale.exists or $sale.seller != $factory or $sale.ware != $ware">
                 <set_value name="$book.{$key + 'nosale'}" exact="1"/>

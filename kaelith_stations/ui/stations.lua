@@ -38,10 +38,12 @@ local function read(board)
     end
     return cfg
 end
+local distribution=7
+local function usesMarket(mode) return mode==6 or mode==distribution end
 local function save(cfg)
     cfg.market=nil
     for name,value in pairs(cfg) do
-        if value==6 and (name=="price" or name:match("_price$")) then
+        if usesMarket(value) and (name=="price" or name:match("_price$")) then
             cfg.market=1
             break
         end
@@ -260,7 +262,7 @@ local function trade(a,item,cfg,r,restore,book)
     local function get(field) return cfg[k..field] or a.get(field) end
     local mode = restore and 1 or get("price")
     local ask
-    if mode==6 and item.sell then
+    if usesMarket(mode) and item.sell then
         ask=marketQuote(item,cfg,k,book)
     else
         cfg[k.."since"],cfg[k.."laststock"]=nil,nil
@@ -268,8 +270,32 @@ local function trade(a,item,cfg,r,restore,book)
     for _,side in ipairs({"buy","sell"}) do
         local buy = side=="buy"
         local pk,rk=k.."oldprice"..side,k.."oldrule"..side
+        local function applyRule(policy)
+            if policy~=0 and item[side] then
+                local own = C.HasContainerOwnTradeRule(u,side,w)
+                local current = tonumber(C.GetContainerTradeRuleID(u,side,w))
+                if cfg[rk]==nil then cfg[rk]=own and (current>0 and current or -1) or 0 end
+                if policy==-3 then policy=(item.fill and item.fill*100>=a.get("surplus")) and -1 or -2 end
+                if policy==-2 or (policy>0 and not r.names[policy]) then policy=internal(r) end
+                if not own or (current>0 and current or -1)~=policy then C.SetContainerTradeRule(u,policy,side,w,true) end
+            elseif cfg[rk]~=nil then
+                local old=cfg[rk]
+                if old>0 and not r.names[old] then old=internal(r) end
+                C.SetContainerTradeRule(u,old==0 and -1 or old,side,w,old~=0)
+                cfg[rk]=nil
+            end
+        end
+        local supply=buy and mode==distribution and item.buy
         local price = mode~=1 and item[side] and quote(item,mode,buy)
-        if ask and price then
+        if supply then
+            -- Never publish a maximum bid before verifying the player-only rule.
+            -- Keep the user's saved policy intact for later mode changes.
+            applyRule(-2)
+            if not C.HasContainerOwnTradeRule(u,side,w) or tonumber(C.GetContainerTradeRuleID(u,side,w))~=r.own then
+                error("Player-only purchases could not be verified for "..w)
+            end
+            price=item.hi
+        elseif ask and price then
             price=buy and max(item.lo,min(price,ask-1)) or ask
         end
         if price then
@@ -282,20 +308,8 @@ local function trade(a,item,cfg,r,restore,book)
             else SetContainerWarePriceOverride(a.id,w,buy,cfg[pk]) end
             cfg[pk]=nil
         end
-        local policy = restore and 0 or get(side)
-        if policy~=0 and item[side] then
-            local own = C.HasContainerOwnTradeRule(u,side,w)
-            local current = tonumber(C.GetContainerTradeRuleID(u,side,w))
-            if cfg[rk]==nil then cfg[rk]=own and (current>0 and current or -1) or 0 end
-            if policy==-3 then policy=(item.fill and item.fill*100>=a.get("surplus")) and -1 or -2 end
-            if policy==-2 or (policy>0 and not r.names[policy]) then policy=internal(r) end
-            if not own or (current>0 and current or -1)~=policy then C.SetContainerTradeRule(u,policy,side,w,true) end
-        elseif cfg[rk]~=nil then
-            local old=cfg[rk]
-            if old>0 and not r.names[old] then old=internal(r) end
-            C.SetContainerTradeRule(u,old==0 and -1 or old,side,w,old~=0)
-            cfg[rk]=nil
-        end
+        -- Restore or lower the bid before relaxing a distribution restriction.
+        if not supply then applyRule(restore and 0 or get(side)) end
     end
     -- Unlike the global credit reserve, this is an absolute quantity for
     -- one station and ware. Nil uses the legacy policy. Zero offers all stock.
@@ -366,7 +380,7 @@ local function names(list)
     for i,label in ipairs(list) do out[i]=option(i,type(label)=="table" and label[1] or label) end
     return out
 end
-local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread","Market Competitive"})
+local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread","Market Competitive","Internal Distribution"})
 local switches={option(1,"On"),option(0,"Off")}
 local function policies(r,sell)
     local t={option(0,"Unmanaged"),option(-2,"Player only"),option(-1,"Unrestricted")}
@@ -532,7 +546,7 @@ local function dashboard(frame,b,offset)
         header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
         control("Station profile","profile",names(profiles),"Ware overrides take priority")
         control("Pricing","price",prices,"Managed default keeps 10% or more")
-        control("Purchases","buy",buys,"Choose any saved X4 trade rule")
+        control("Purchases","buy",buys,get("price")==distribution and "Player only for internal distribution" or "Choose any saved X4 trade rule")
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")
         if station and not station.site then
@@ -572,7 +586,11 @@ local function dashboard(frame,b,offset)
                     dropdown(r[col],opts,cfg[k..field],function(v) update(field,v,k) end,"Station")
                 end
                 override(3,"price",prices)
-                if item.buy then override(4,"buy",buys) end
+                local mode=cfg[k.."price"] or station.get("price")
+                if item.buy then
+                    if mode==distribution then r[4]:createText("Player only (max)")
+                    else override(4,"buy",buys) end
+                end
                 if item.sell then
                     override(5,"sell",sells)
                     local keep=cfg[k.."keep"]
@@ -610,7 +628,7 @@ local function dashboard(frame,b,offset)
                     elseif keep>=item.cap then note="Keep entire allocation"
                     else note="Units kept in stock" end
                     reserve[4]:setColSpan(2):createText(note)
-                    if (cfg[k.."price"] or station.get("price"))==6 then
+                    if usesMarket(mode) then
                         local minprice=cfg[k.."floor"]
                         local line=t:addRow(true)
                         line[1]:createText("   Min sale (Cr)")
