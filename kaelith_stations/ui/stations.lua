@@ -216,7 +216,10 @@ local function wares(a)
             end
         end
     end
-    table.sort(items,function(x,y) return x.name<y.name end)
+    table.sort(items,function(x,y)
+        if x.name==y.name then return x.w<y.w end
+        return x.name<y.name
+    end)
     return items
 end
 local function quote(item,mode,buy)
@@ -399,7 +402,11 @@ local function dropdown(cell,options,value,fn,inherit)
     end
 end
 local page,selected
+-- Limit simultaneous edit boxes, including the second field for market pricing.
+-- The review loop still processes the complete list, even with the menu closed.
+local warePage, pageSize = 1, 4
 local function go(where,station)
+    warePage=1
     page,selected=where,station
     menu.refreshInfoFrame(1,1)
 end
@@ -531,7 +538,31 @@ local function dashboard(frame,b,offset)
         if station and not station.site then
             local marketView=cfg.market==1 and read(marketKey) or {}
             header(t,"Ware overrides   /   Stock level, pricing, purchase rule and sales rule")
-            for _,item in ipairs(wares(station)) do
+            local items=wares(station)
+            local pages=max(1,ceil(#items/pageSize))
+            warePage=min(warePage,pages)
+            if pages>1 then
+                local nav=t:addRow(true)
+                local function jump(n)
+                    if selected~=station.p or not n or n<1 or n>pages or n==warePage then return end
+                    warePage=n
+                    menu.refreshInfoFrame()
+                end
+                button(nav[1],"Previous wares",function() jump(warePage-1) end,warePage>1)
+                local ranges={}
+                for n=1,pages do
+                    local first,last=(n-1)*pageSize+1,min(n*pageSize,#items)
+                    local label=items[first].name
+                    if first<last then label=label.." - "..items[last].name end
+                    ranges[n]=option(n,n.." / "..pages.."    "..label)
+                end
+                local picker=nav[2]:setColSpan(3)
+                picker:createDropDown(ranges,{startOption=tostring(warePage),height=Helper.standardButtonHeight}):setTextProperties({fontsize=Helper.standardFontSize})
+                picker.handlers.onDropDownConfirmed=function(_,id) jump(tonumber(id)) end
+                button(nav[5],"Next wares",function() jump(warePage+1) end,warePage<pages)
+            end
+            for index=(warePage-1)*pageSize+1,min(warePage*pageSize,#items) do
+                local item=items[index]
                 local k=warekey(station,item)
                 local r=t:addRow(true)
                 r[1]:createText(item.name)
