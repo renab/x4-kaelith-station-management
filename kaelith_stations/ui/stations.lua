@@ -15,6 +15,7 @@ ffi.cdef[[
     bool HasContainerOwnTradeRule(UniverseID containerid, const char* ruletype, const char* wareid);
     TradeRuleID GetContainerTradeRuleID(UniverseID containerid, const char* ruletype, const char* wareid);
     void SetContainerTradeRule(UniverseID containerid, TradeRuleID id, const char* ruletype, const char* wareid, bool value);
+    double GetContainerWareConsumption(UniverseID containerid, const char* wareid, bool ignorestate);
     bool GetContainerWareIsBuyable(UniverseID containerid, const char* wareid);
     bool GetContainerWareIsSellable(UniverseID containerid, const char* wareid);
     bool HasContainerSellLimitOverride(UniverseID containerid, const char* wareid);
@@ -213,6 +214,7 @@ local function wares(a)
                 local stock = (cargo or {})[w] or 0
                 items[#items+1] = {w=w,name=name or w,lo=lo,hi=hi,cap=cap,stock=stock,
                     fill=cap>0 and min(1,stock/cap) or nil,
+                    input=kind=="resource" or kind=="intermediate",
                     buy=kind=="resource" or kind=="intermediate" or C.GetContainerWareIsBuyable(a.u,w),
                     sell=kind=="product" or kind=="intermediate" or C.GetContainerWareIsSellable(a.u,w)}
             end
@@ -343,7 +345,7 @@ local function review(restore)
     end
     if busy() then status="Pending transfers. Confirm or cancel in Accounts first." return end
     local list=stations(cfg)
-    local dispatch=false
+    local dispatch,rates=false,{}
     local funded,swept,errors=0,0,0
     if not restore then funded,swept=finance(list,cfg) end
     local r=rules()
@@ -353,8 +355,16 @@ local function review(restore)
             local ok,err=pcall(function()
                 for _,item in ipairs(wares(a)) do
                     trade(a,item,cfg,r,restore,book)
-                    local mode=cfg[warekey(a,item).."price"] or a.get("price")
-                    if mode==distribution and item.buy and a.get("cashless")==1 then dispatch=true end
+                    local k=warekey(a,item)
+                    local mode=cfg[k.."price"] or a.get("price")
+                    if not restore and item.buy and a.get("cashless")==1 and usesMarket(mode) then
+                        if mode==distribution then dispatch=true end
+                        -- Include starved modules. MD independently verifies the live bid restriction.
+                        if item.input and (mode==distribution or (cfg[k.."buy"] or a.get("buy"))==-2) then
+                            local rate=tonumber(C.GetContainerWareConsumption(a.u,item.w,true))
+                            if rate and rate>0 then rates[k]=rate; dispatch=true end
+                        end
+                    end
                 end
             end)
             if not ok then errors=errors+1; fault(a.code.." "..tostring(err)) end
@@ -365,6 +375,7 @@ local function review(restore)
     status=restore and "Paused. Restored tracked ware settings." or ("Funded "..money(funded).."     Collected "..money(swept))
     -- Dispatch follows verified player-only rules and successful reserve updates.
     if dispatch and not restore and cfg.active==1 and cfg.market==1 and errors==0 then
+        SetNPCBlackboard(player(),"$KaelithConsumption_v1",rates)
         AddUITriggeredEvent("KaelithStations","Dispatch",1)
     end
     if errors>0 then status=status.."   Check debug log ("..errors..")" end
@@ -555,7 +566,7 @@ local function dashboard(frame,b,offset)
         header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
         control("Station profile","profile",names(profiles),"Ware overrides take priority")
         control("Pricing","price",prices,"Managed default keeps 10% or more")
-        control("Cashless restocking","cashless",switches,"Internal Distribution trade wares only")
+        control("Cashless restocking","cashless",switches,"Internal Distribution and player-only Market Competitive inputs")
         control("Purchases","buy",buys,get("price")==distribution and "Player only for internal distribution" or "Choose any saved X4 trade rule")
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")

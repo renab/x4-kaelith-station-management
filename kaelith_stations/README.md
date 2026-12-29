@@ -1,4 +1,10 @@
-# Kaelith Station Management 0.18
+# Kaelith Station Management 0.19
+
+**0.19 Manufacturing supply** extends cashless Internal Distribution to production resources and intermediate wares. It also works with existing Market Competitive inputs set to player-only purchases (-2). Leave automation and **Cashless restocking** on. Restart X4 and load your save, then choose **Run now** or wait for the next review. No account or pricing changes are required.
+
+Each station sends its idle traders for the eligible input with the fewest estimated production hours left. The estimate divides stock plus reserved incoming units by hourly consumption, including stalled modules. A trader skips unavailable routes and supplies. Factory inputs come before trade stock on mixed stations. A funded bid alone does not count as a factory shipment. Trade hubs still leave funded demand to the manager.
+
+The live buy offer must be player-only. Supplier **Sell all but** reserves, external Market Competitive prices, trader ware lists and route restrictions still apply. The dispatch snapshot now counts verified factory inputs under `$inputs`.
 
 **0.18 Cashless dispatch fix** reads the station's trade ware list even when a ware is out of stock. It checks supplier membership using the engine's ware lookup. Existing Internal Distribution settings carry over. Restart X4, load your save and select **Run now** or wait one game minute. Look for **Internal Distribution - dispatched** in the general logbook to confirm an assignment.
 
@@ -6,7 +12,7 @@ For troubleshooting, the save retains the most recent dispatch review in `global
 
 **0.17 Cashless restocking** supplements Internal Distribution when the station account limits native buy orders. Restart X4 and load your current save. Existing Internal Distribution hubs use it automatically while automation is active. Under **Station Management > Manage**, set **Cashless restocking** to Off to use funded orders alone. This switch also has a global default. No operating account settings change automatically.
 
-Each successful review checks the player-only buy rule, including for empty buy offers. It leaves funded demand to the manager. For the uncovered share it assigns an idle, empty Trade for Commander ship to collect real goods from a player station with an eligible sell offer. Trade wares with the lowest stock relative to their shortfall get priority. The ship's ware selection, purchase range, blacklists, available cargo space and the supplier's Sell all but reserve still apply. The hub needs a manager and appropriate storage and docks. Another Internal Distribution hub for that ware is excluded as a source.
+For trade hubs, each successful review checks the player-only buy rule, including for empty buy offers. It leaves funded demand to the manager. For the uncovered share it assigns an idle, empty Trade for Commander ship to collect real goods from a player station with an eligible sell offer. Trade wares with the lowest stock relative to their shortfall get priority. The ship's ware selection, purchase range, blacklists, available cargo space and the supplier's Sell all but reserve still apply. The hub needs a manager and appropriate storage and docks. Another Internal Distribution hub for that ware is excluded as a source.
 
 The script reserves a zero-credit delivery before ordering pickup. It allows one supplemental shipment per hub and ware at a time. Existing runs finish after you pause automation or change modes. Look for **Internal Distribution - dispatched** in the general logbook. This confirms assignment, not arrival. Check inventory and the ship's orders to confirm delivery. The normal buy quantity in the station UI can remain low. External sales continue to use Market Competitive pricing and your configured rules and minimums.
 

@@ -1,4 +1,4 @@
-"""Check the shipped MD contract and model the two Golden Saucer saves."""
+"""Check the shipped MD contract and model trade hubs and manufacturing stations."""
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -19,7 +19,13 @@ def expr(key):
 # 0.17 accepted a bare warelist, which is not an iterable MD script list.
 # Exercise both ends of the selection, including empty-stock trade wares.
 loop = dispatch.find(".//do_for_each[@name='$ware']")
-assert loop.get('in') == '$hub.tradewares.list'
+assert loop.get('in') == '$pool' and expr('pool') == '$hub.tradewares.list.clone'
+assert dispatch.find(".//do_for_each[@in='$hub.resources.list']/do_if/append_to_list").get('name') == '$pool'
+assert expr('rates') == '@player.entity.$KaelithConsumption_v1'
+assert expr('stock') == '$hub.cargo.{$ware}.count + $reserved'
+assert expr('score') == 'if $rate gt 0 then ($stock)f / $rate else ($stock)f / ($stock + $gap)f'
+assert '$need.$score ge $priority' in body and '$pricing == 6 and $rate gt 0' in body
+assert loop.find("do_if[@value='$rate gt 0']/set_value[@name='$gap']").get('exact') == '[$bid.desiredamount, $hub.cargo.{$ware}.free].min - $reserved'
 assert loop.find("find_buy_offer").get('wares') == '$ware'
 assert loop.find("append_to_list[@name='$needs']") is not None
 assert '$seller.tradewares.{$ware}.exists' in body
@@ -28,7 +34,9 @@ for counter in ('eligible','bids','shortfalls','idle','routes','matches','offers
     assert dispatch.find(f".//set_value[@name='$stats.${counter}'][@operation='add']") is not None
 with ZipFile(root / 'Kaelith-Station-Management-0.17.zip') as archive:
     old = ET.fromstring(archive.read('extensions/' + rel))
-    assert archive.read('extensions/kaelith_stations/ui/stations.lua') == (root/'kaelith_stations/ui/stations.lua').read_bytes()
+    def pricing(lua):
+        return lua[lua.index(b'local function marketQuote'):lua.index(b'local status=')]
+    assert pricing(archive.read('extensions/kaelith_stations/ui/stations.lua')) == pricing((root/'kaelith_stations/ui/stations.lua').read_bytes())
     for key in ('reserved','gap','keep','surplus','cap','amount'):
         assert expr(key) == old.find(f".//cue[@name='Dispatch']//set_value[@name='${key}']").get('exact')
 
@@ -69,3 +77,21 @@ assert quantity(500,0,0,500,400,35100,35000,80,200) == 20
 assert quantity(500,0,0,500,400,34999,35000,0,200) == 0
 assert quantity(500,0,0,500,0,50000,35000,0,200) == 0
 print('PASS cashless offer scope, dispatch, cleanup, funded demand, reserves and scanner parity')
+
+# Two production modules per factory. Rank feasible loads by hours left
+# after reservations, even if the lowest stock by unit count differs.
+def first(inputs):
+    return min((w for w in inputs if inputs[w][3]),
+               key=lambda w: sum(inputs[w][:2]) / inputs[w][2])
+
+energy = (12849, 0, 160*8, True)
+plate = dict(graphene=(0, 0, 120*8, True), refinedmetals=(3869, 0, 840*8, True), energycells=energy)
+assert first(plate) == 'graphene'
+plate['graphene'] = (0, 600, 120*8, True)
+assert first(plate) == 'refinedmetals'
+plate['graphene'] = (0, 0, 120*8, False)
+assert first(plate) == 'refinedmetals'
+assert first(dict(refinedmetals=(1194, 0, 288*8, True), antimattercells=(7256, 3440, 450*8, True),
+                  energycells=(15640, 0, 180*8, True))) == 'refinedmetals'
+assert first(dict(siliconwafers=(678, 0, 600*12, True), energycells=(15700, 0, 150*12, True))) == 'siliconwafers'
+print('PASS factory coverage, inbound shipments and unavailable sources')

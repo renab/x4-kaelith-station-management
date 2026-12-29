@@ -10,7 +10,9 @@ build={name="Site",money=0,wantedmoney=1000000,isplayerowned=true}
 db={dream=station,build=build}
 cfg={}
 function GetNPCBlackboard() return cfg end
-function SetNPCBlackboard(_,_,data) cfg=data end
+function SetNPCBlackboard(_,key,data)
+    if key=="$KaelithConsumption_v1" then rates=data else cfg=data end
+end
 function GetPlayerMoney() return playercash end
 function GetComponentData(id,...)
     local t={}
@@ -34,6 +36,7 @@ function ClearContainerWarePriceOverride(_,w) prices[w]=nil end
 local C={
     GetPlayerID=function() return 100 end,GetObjectIDCode=function(id) return id=="dream" and "RUY-820" or "ABC-000" end,
     GetSupplyBudget=function() return supply or 0 end,GetTradeWareBudget=function() return trade or 0 end,
+    GetContainerWareConsumption=function() return 0 end,
     GetContainerWareIsBuyable=function() return false end,GetContainerWareIsSellable=function() return false end,
     HasContainerOwnTradeRule=function(_,s,w) return rules[s..w]~=nil end,
     GetContainerTradeRuleID=function(_,s,w) return rules[s..w] or 0 end,

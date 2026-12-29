@@ -32,7 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert kind=='warelist' and operators['list']=='list' and operators['{$ware}.exists']=='boolean'
     dispatch=E.parse(str(mod/'md/kaelith_stations.xml')).find(".//cue[@name='Dispatch']")
     loop=dispatch.find(".//do_for_each[@name='$ware']").get('in')
-    assert loop.startswith('$hub.tradewares.') and operators[loop.split('.')[-1]]=='list'
+    assert loop=='$pool' and any(p.get('type')==kind for p in properties.findall(".//property[@name='resources']"))
+    assert properties.find(".//datatype[@name='list']/property[@name='clone']").get('type')=='list'
+    assert dispatch.find(".//do_for_each[@name='$input']").get('in')=='$hub.resources.list'
     assert '$seller.tradewares.{$ware}.exists' in E.tostring(dispatch,encoding='unicode')
     print('Trade ware property types OK')
 # Exercise the contract between the scheduled scan, the manual scan and Lua.
@@ -66,7 +68,7 @@ print('Market scan contract passed')
 lua=c.CDLL(str(game/'lua51_64.dll'))
 lua.luaL_newstate.restype=c.c_void_p
 lua.lua_tolstring.restype=c.c_char_p
-for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua'):
+for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua', 'station_factory.lua'):
     state=c.c_void_p(lua.luaL_newstate())
     try:
         lua.luaL_openlibs(state)
