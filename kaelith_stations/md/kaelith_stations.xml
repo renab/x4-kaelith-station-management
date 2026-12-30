@@ -91,6 +91,7 @@
           <do_if value="not global.$KaelithTrips_v1?"><set_value name="global.$KaelithTrips_v1" exact="[]"/></do_if>
           <set_value name="global.$KaelithDispatch_v1" exact="table[$stamp = (player.age / 1s)i]"/>
           <find_station_by_true_owner name="$sites" faction="faction.player" space="player.galaxy" multiple="true"/>
+          <set_value name="$build" exact="@global.$JFDConstructionFirst"/>
           <set_value name="$rates" exact="@player.entity.$KaelithConsumption_v1"/>
           <do_for_each name="$hub" in="$sites">
             <do_if value="not $hub.isoperational or not $hub.isplayerowned or not $hub.tradenpc or not $hub.sector"><continue/></do_if>
@@ -153,6 +154,16 @@
               <do_for_each name="$need" in="$needs">
                 <set_value name="$ware" exact="$need.$ware"/>
                 <do_if value="@$busy.{$ware} or not @$basket.indexof.{$ware} or $t.cargo.{$ware}.free le 0 or ($source and (if $need.$input == $production then $need.$score ge $priority else $production))"><continue/></do_if>
+                <!-- Give a live construction fleet first refusal on newly available
+                     stock. Never block a factory with under an hour of supplies.
+                     Expire the deferral even when no eligible hauler can pick up. -->
+                <do_if value="@$build.{$ware} and @$build.$until gt player.age and (not $need.$input or $need.$score ge 1)">
+                  <do_if value="not global.$KaelithBuildWindow?"><set_value name="global.$KaelithBuildWindow" exact="table[]"/></do_if>
+                  <do_if value="not global.$KaelithBuildWindow.{$ware}? or global.$KaelithBuildWindow.{$ware} + 90s le player.age">
+                    <set_value name="global.$KaelithBuildWindow.{$ware}" exact="player.age"/>
+                  </do_if>
+                  <do_if value="global.$KaelithBuildWindow.{$ware} + 15s gt player.age"><continue/></do_if>
+                </do_if>
                 <do_for_each name="$seller" in="$sites">
                   <do_if value="$seller == $hub or not $seller.isplayerowned or not $seller.isoperational or not $seller.sector or not $seller.cargo.{$ware}.count or not $seller.dockingallowed.{$t}"><continue/></do_if>
                   <do_if value="$seller.sector.isblacklisted.{blacklisttype.sectoractivity}.{$group}.{$t} or $seller.sector.isblacklisted.{blacklisttype.sectortravel}.{$group}.{$t} or $seller.isblacklisted.{blacklisttype.objectactivity}.{$group}.{$t}"><continue/></do_if>

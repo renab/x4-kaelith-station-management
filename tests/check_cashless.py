@@ -100,3 +100,12 @@ assert first(dict(refinedmetals=(1194, 0, 288*8, True), antimattercells=(7256, 3
                   energycells=(15640, 0, 180*8, True))) == 'refinedmetals'
 assert first(dict(siliconwafers=(678, 0, 600*12, True), energycells=(15700, 0, 150*12, True))) == 'siliconwafers'
 print('PASS factory coverage, inbound shipments and unavailable sources')
+
+# Construction priority applies only to live requests and non-urgent needs.
+assert expr('build') == '@global.$JFDConstructionFirst'
+guard = dispatch.find(".//do_if[@value='@$build.{$ware} and @$build.$until gt player.age and (not $need.$input or $need.$score ge 1)']")
+assert guard is not None
+assert any('+ 90s le player.age' in c.get('value') for c in guard.iter('do_if'))
+assert guard.find("do_if[@value='global.$KaelithBuildWindow.{$ware} + 15s gt player.age']/continue") is not None
+assert guard.find('.//create_trade_order') is None
+print('PASS construction priority expiry, cooldown and urgent input bypass')

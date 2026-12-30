@@ -1,4 +1,6 @@
-# Kaelith Station Management 0.20
+# Kaelith Station Management 0.21
+
+**0.21** works with Fleet Doctrine 1.90 Supply Construction. When construction priority is enabled, cashless dispatch can defer a matching ware for one review. The priority signal expires after 15 seconds. Factories with less than one hour of input coverage bypass the delay. Per-ware reserves and external prices stay in effect. Load an existing save normally. Fleet Doctrine is optional.
 
 **0.20** checks Logistics Guidance direction for export-only traders and hubs while keeping sector limits separate.
 
