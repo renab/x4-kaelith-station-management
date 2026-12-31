@@ -1,6 +1,8 @@
 # Kaelith Station Management
 
-X4: Foundations Â· Renab Â· 0.21
+X4: Foundations Â· Renab Â· 0.22
+
+**0.22** protects player S/M traders from taking containers tracked by another station or its build storage. It filters Interworlds automatic pickups even when pricing is paused. On upgrade, a trader already collecting protected cargo drops that temporary job and resumes trading. Mixed jobs are re-evaluated on the next trade scan. Explicit Collect orders still work and can provoke a response. Restart X4 and load your existing save. This does not clear hostility from previous incidents.
 
 **0.21** works with Fleet Doctrine 1.90 Supply Construction. When construction priority is enabled, cashless dispatch can defer a matching ware for one review. The priority signal expires after 15 seconds. Factories with less than one hour of input coverage bypass the delay. Per-ware reserves and external prices stay in effect. Load an existing save normally. Fleet Doctrine is optional.
 
@@ -38,7 +40,7 @@ Under **Ware overrides**, enter the number of units to keep in **Sell all but**.
 
 Use **Reset to default** for global settings. **Clear override** restores the global value at a station or the station value for a ware. Clearing a profile also clears its bundled price, buy, sell and surplus settings. Cancelling the menu leaves the current value intact.
 
-[Download 0.21](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.21.zip)
+[Download 0.22](https://github.com/renab/x4-kaelith-station-management/raw/refs/heads/main/Kaelith-Station-Management-0.22.zip)
 
 Open Player Information / Account Management / Station Management. Starts paused. Manages operating accounts, construction, prices and faction rules.
 

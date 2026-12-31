@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <!-- Publish the live group, never a snapshot. The vanilla cargo hack clears
+       this same group, and the engine removes destroyed containers from it. -->
+  <add sel="/aiscript/interrupts">
+    <handler>
+      <conditions><event_game_loaded/></conditions>
+      <actions>
+        <do_if value="@$droppedcontainers.count">
+          <set_value name="this.$KSMTrackedDrops" exact="$droppedcontainers"/>
+        </do_if>
+      </actions>
+    </handler>
+  </add>
+  <add sel="/aiscript/interrupts/handler/actions/add_to_group[@groupname='$droppedcontainers']" pos="after">
+    <set_value name="this.$KSMTrackedDrops" exact="$droppedcontainers"/>
+  </add>
+</diff>

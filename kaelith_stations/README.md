@@ -1,4 +1,6 @@
-# Kaelith Station Management 0.21
+# Kaelith Station Management 0.22
+
+**0.22** protects player S/M traders from taking containers tracked by another station or its build storage. It filters Interworlds automatic pickups even when pricing is paused. On upgrade, a trader already collecting protected cargo drops that temporary job and resumes trading. Mixed jobs are re-evaluated on the next trade scan. Explicit Collect orders still work and can provoke a response. Restart X4 and load your existing save. This does not clear hostility from previous incidents.
 
 **0.21** works with Fleet Doctrine 1.90 Supply Construction. When construction priority is enabled, cashless dispatch can defer a matching ware for one review. The priority signal expires after 15 seconds. Factories with less than one hour of input coverage bypass the delay. Per-ware reserves and external prices stay in effect. Load an existing save normally. Fleet Doctrine is optional.
 

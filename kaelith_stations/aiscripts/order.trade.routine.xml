@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <!-- SWI adds this block after prep. Vanilla has no automatic pickup here.
+       Check the station's theft list even for ownerless and claimed crates. -->
+  <add sel="//do_if[@value='$Drops.count gt 0']" pos="before" silent="true">
+    <do_if value="this.ship.isplayerowned and $Drops.count and this.ship.sector">
+      <find_station name="$KSMStations" space="this.ship.sector" multiple="true"/>
+      <do_for_each name="$KSMStation" in="$KSMStations">
+        <do_if value="not $KSMStation.isplayerowned and @$KSMStation.defencenpc.$KSMTrackedDrops.count">
+          <do_for_each name="$KSMCrate" in="$Drops" reverse="true">
+            <do_if value="$KSMStation.defencenpc.$KSMTrackedDrops.indexof.{$KSMCrate}">
+              <remove_from_list name="$Drops" exact="$KSMCrate"/>
+            </do_if>
+          </do_for_each>
+        </do_if>
+        <do_if value="not $Drops.count"><break/></do_if>
+      </do_for_each>
+      <remove_value name="$KSMStations"/>
+    </do_if>
+  </add>
+</diff>

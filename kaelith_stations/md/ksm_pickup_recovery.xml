@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mdscript name="KSM_PickupRecovery">
+  <cues>
+    <!-- One upgrade pass, after station defence scripts publish saved groups.
+         SWI uses immediate temporary Collect on S/M TradeRoutine ships. -->
+    <cue name="RecoverAutomaticPickups">
+      <delay exact="1s"/>
+      <actions>
+        <find_ship name="$ships" space="player.galaxy" owner="faction.player" multiple="true" recursive="true"/>
+        <do_for_each name="$ship" in="$ships">
+          <do_if value="not $ship.isplayerowned or not $ship.isclass.[class.ship_s, class.ship_m] or not $ship.pilot or not $ship.sector or $ship == player.controlled or $ship == player.occupiedship or $ship.hasorderloop or @$ship.defaultorder.id != 'TradeRoutine'"><continue/></do_if>
+          <set_value name="$job" exact="$ship.order"/>
+          <do_if value="@$job.id != 'Collect' or not $job.istemporary or $job.isoverride or $job.isinloop or $job.istradecomputer or $job.state != orderstate.started or not $job.canplayercancel or not @$job.$targetlist.count"><continue/></do_if>
+          <find_station name="$stations" space="$ship.sector" multiple="true"/>
+          <do_for_each name="$station" in="$stations">
+            <do_if value="$station.isplayerowned or not @$station.defencenpc.$KSMTrackedDrops.count"><continue/></do_if>
+            <do_for_each name="$crate" in="$job.$targetlist">
+              <do_if value="$crate.exists and $station.defencenpc.$KSMTrackedDrops.indexof.{$crate}">
+                <do_if value="$ship.order == $job">
+                  <debug_text text="'[KSM] Cancelling automatic pickup by %1 of %2 tracked by %3'.[$ship.idcode, $crate.idcode, $station.idcode]" filter="scripts"/>
+                  <cancel_order order="$job"/>
+                </do_if>
+                <break/>
+              </do_if>
+            </do_for_each>
+            <do_if value="not @$job.exists or $ship.order != $job"><break/></do_if>
+          </do_for_each>
+        </do_for_each>
+        <remove_value name="$ships"/>
+        <remove_value name="$stations"/>
+        <remove_value name="$job"/>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>
