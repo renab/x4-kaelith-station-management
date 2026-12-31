@@ -109,3 +109,14 @@ assert any('+ 90s le player.age' in c.get('value') for c in guard.iter('do_if'))
 assert guard.find("do_if[@value='global.$KaelithBuildWindow.{$ware} + 15s gt player.age']/continue") is not None
 assert guard.find('.//create_trade_order') is None
 print('PASS construction priority expiry, cooldown and urgent input bypass')
+
+# Regional offers override the funded gap only on configured trade lines.
+relay = loop.find("do_if[@value='$relay']/set_value[@name='$gap']")
+assert relay.get('exact') == '[$target - $hub.cargo.{$ware}.count, $bid.desiredamount, $hub.cargo.{$ware}.free].min - $reserved'
+assert dispatch.find(".//do_if[@value='$need.$relay']/set_value[@name='$sources']").get('exact') == '[$parentHub]'
+assert dispatch.find(".//do_for_each[@name='$seller']").get('in') == '$sources'
+assert 'not $need.$relay and $seller.tradewares' in body
+assert 'not $parentHub' in body and "$prefix + 'from_' + $codes.{$site}" in body
+assert '$need.$score gt 0' in body and '$size == 2 and not $large' in body
+assert expr('relay').startswith('$pricing == 7 and ')
+print('PASS directional sourcing, relay reservations, size and batch guards')

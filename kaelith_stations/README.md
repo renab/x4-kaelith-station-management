@@ -1,4 +1,18 @@
-# Kaelith Station Management 0.22
+# Kaelith Station Management 0.23
+
+## 0.23 Regional Distribution
+
+Restart X4 and load the existing save. All stations start with their previous supply policy. No save editing, extra funding or new trade rule is required.
+
+1. Open **Player Information > Account Management > Station Management**. Manage the receiving station. Set **Pricing** to **Internal Distribution** and **Cashless restocking** to **On**.
+2. Select its **Upstream supplier**. The source needs an available sell offer for each ware and must allow player trade. Set **Sell all but** at the source to protect local stock. Leave the first station in the chain on standard sourcing.
+3. Choose **Restocking ships** (all, L/XL or S/M) and **Stock cover** (default 60 game minutes). Size limits apply only to regional pickups. Eligible ships can still sell externally. Assign Trade for Commander ships to each receiver and keep each hop within its buying range.
+4. Enable automation and choose **Run now** or wait a game minute. Reopen the station to see thresholds and missing sale lines. Check the general log for **Internal Distribution - dispatched**. Existing orders can finish.
+5. To extend A to B to C, set B's supplier to A and C's to B. Multiple children can share B. Loops are excluded. Replace a missing supplier or clear the dropdown to restore standard sourcing.
+
+Only Internal Distribution trade wares participate. Production inputs keep their existing dispatch logic. The target adds the largest of 5% of allocation, smoothed net stock withdrawals over the chosen coverage period and outstanding downstream needs to the local sell reserve. Concurrent receipts can mask withdrawals. A zero coverage period keeps the seed and downstream demand. Top up below half the working stock or earlier for child shortages. Inbound reservations reduce the load and a tracked delivery blocks a duplicate. Routine pickups wait for 70% of the smaller of the shortage and hold space, unless sellable stock has run out.
+
+Automatic station traders leave player-to-player trades for linked wares to the dispatcher. This protects the route in both directions while leaving external customers and Market Competitive pricing in place. Free traders, third-party orders, manual trades and already reserved trips are outside that filter. Blacklists, ware baskets, sell rules, construction priority, ship safety and per-ware reserves still apply. A stopped dispatcher releases the automatic filter after 125 game seconds.
 
 **0.22** protects player S/M traders from taking containers tracked by another station or its build storage. It filters Interworlds automatic pickups even when pricing is paused. On upgrade, a trader already collecting protected cargo drops that temporary job and resumes trading. Mixed jobs are re-evaluated on the next trade scan. Explicit Collect orders still work and can provoke a response. Restart X4 and load your existing save. This does not clear hostility from previous incidents.
 

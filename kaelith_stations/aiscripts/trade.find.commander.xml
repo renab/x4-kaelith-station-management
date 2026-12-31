@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<diff>
+  <!-- Station TradeRoutine only. Leave manual orders, build storage,
+       reserved deliveries and NPC customers alone. A paused or stale
+       dispatcher releases the native trader on its next search. -->
+  <add sel="//do_while[@value='$buyoffers.count gt 0']" pos="before">
+    <do_if value="@global.$KSMRegional.$until gt player.age and this.ship.isplayerowned and @$homebase.isclass.station and this.ship.commander == $homebase and this.ship.assignment == assignment.trade and this.ship.order == this.ship.defaultorder and @this.ship.order.id == 'TradeRoutine' and not @$tradeforbuildstorage and @player.entity.$KaelithStations_v1.$active == 1">
+      <do_for_each name="$ksmCandidate" in="$buyoffers" reverse="true">
+        <do_if value="@$ksmCandidate.buyer.isplayerowned and (@global.$KSMRegional.{$homebase}.{$ksmCandidate.ware} or @global.$KSMRegional.{$ksmCandidate.buyer}.{$ksmCandidate.ware})">
+          <remove_value name="$buyoffers.{loop.index}"/>
+        </do_if>
+      </do_for_each>
+    </do_if>
+  </add>
+  <add sel="//do_for_each[@name='$buyoffer_local']" pos="before">
+    <do_if value="@global.$KSMRegional.$until gt player.age and this.ship.isplayerowned and @$homebase.isclass.station and this.ship.commander == $homebase and this.ship.assignment == assignment.trade and this.ship.order == this.ship.defaultorder and @this.ship.order.id == 'TradeRoutine' and not @$tradeforbuildstorage and @player.entity.$KaelithStations_v1.$active == 1">
+      <do_for_each name="$ksmCandidate" in="$buyoffers" reverse="true">
+        <do_if value="@$ksmCandidate.buyer.isplayerowned and (@global.$KSMRegional.{$homebase}.{$ksmCandidate.ware} or @global.$KSMRegional.{$ksmCandidate.buyer}.{$ksmCandidate.ware})">
+          <remove_value name="$buyoffers.{loop.index}"/>
+        </do_if>
+      </do_for_each>
+    </do_if>
+  </add>
+  <add sel="//do_for_each[@name='$selloffer_local']" pos="before">
+    <do_if value="@global.$KSMRegional.$until gt player.age and this.ship.isplayerowned and @$homebase.isclass.station and this.ship.commander == $homebase and this.ship.assignment == assignment.trade and this.ship.order == this.ship.defaultorder and @this.ship.order.id == 'TradeRoutine' and not @$tradeforbuildstorage and @player.entity.$KaelithStations_v1.$active == 1">
+      <do_for_each name="$ksmCandidate" in="$selloffers" reverse="true">
+        <do_if value="@$ksmCandidate.seller.isplayerowned and (@global.$KSMRegional.{$homebase}.{$ksmCandidate.ware} or @global.$KSMRegional.{$ksmCandidate.seller}.{$ksmCandidate.ware})">
+          <remove_value name="$selloffers.{loop.index}"/>
+        </do_if>
+      </do_for_each>
+    </do_if>
+  </add>
+</diff>

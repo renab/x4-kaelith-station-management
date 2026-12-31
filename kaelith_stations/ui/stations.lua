@@ -52,7 +52,7 @@ local function save(cfg)
     SetNPCBlackboard(player(), key, cfg)
 end
 local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
-    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1 }
+    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1, haul=1, coverage=60 }
 local function setting(cfg, prefix, field)
     return cfg[prefix..field] or cfg[field] or defaults[field]
 end
@@ -334,6 +334,77 @@ local function trade(a,item,cfg,r,restore,book)
 end
 
 local status="Preview targets before enabling automation."
+-- Blackboard values are numeric. Keep identity in the key, never in a
+-- dropdown index, display name or a floating point component id.
+local function network(list,cfg)
+    local nodes={}
+    for _,a in ipairs(list) do
+        if not a.site then nodes[a.p]={a=a,items={}} end
+    end
+    for k,v in pairs(cfg) do
+        local p,src=k:match("^(s%w+_)from_(s%w+_)$")
+        if v==1 and nodes[p] then nodes[p].src=src end
+    end
+    return nodes
+end
+local function depth(nodes,p,blocked)
+    local seen,n={},0
+    while p do
+        if p==blocked or seen[p] or not nodes[p] then return nil end
+        seen[p],n=true,n+1
+        p=nodes[p].src
+    end
+    return n
+end
+local function regional(nodes,cfg,rates,now)
+    local chain={}
+    for p,node in pairs(nodes) do
+        if node.src and next(node.items) then
+            node.depth=depth(nodes,p)
+            if node.depth then
+                rates[p.."from_"..node.src]=1
+                chain[#chain+1]=node
+            end
+            -- A lost supplier must never turn into unrestricted sourcing.
+            rates[p.."regional"]=1
+            rates[p.."haul"]=node.a.get("haul")
+            for w in pairs(node.items) do rates[p.."w_"..w.."_relay"]=1 end
+        end
+    end
+    table.sort(chain,function(a,b) return a.depth>b.depth end)
+    for _,node in ipairs(chain) do
+        local a,parent=node.a,nodes[node.src]
+        for w,item in pairs(node.items) do
+            local k=warekey(a,item)
+            local keep=cfg[k.."keep"] or max(cfg[k.."oldlimit"] or 0,ceil(item.cap*0.10))
+            local last,stamp=cfg[k.."sample"],cfg[k.."sampletime"]
+            local hourly=cfg[k.."flow"] or 0
+            -- Exponentially weighted net withdrawals. Repeated Run now at
+            -- the same game time cannot manufacture a demand spike.
+            if now and (not stamp or now<stamp or now-stamp>=30) then
+                if stamp and last and now>stamp then
+                    local dt=now-stamp
+                    local weight=math.exp(-dt/3600)
+                    hourly=hourly*weight+max(0,last-item.stock)*3600/dt*(1-weight)
+                else hourly=0 end
+                cfg[k.."sample"],cfg[k.."sampletime"],cfg[k.."flow"]=item.stock,now,hourly
+            end
+            -- Seed unsold lines. Propagate unmet child demand even through
+            -- empty intermediaries, without adding observed transfers twice.
+            local seed=ceil(item.cap*0.05)
+            local demand=max(seed,ceil(hourly*a.get("coverage")/60),item.downstream or 0)
+            local target=min(item.cap,keep+demand)
+            rates[k.."target"]=target
+            rates[k.."trigger"]=min(target,keep+max(ceil(demand/2),item.downstream or 0))
+            rates[k.."base"]=min(keep,target)
+            local upstream=parent.items[w]
+            if upstream then
+                upstream.downstream=(upstream.downstream or 0)+max(0,target-item.stock)
+            end
+        end
+    end
+end
+
 local function review(restore)
     local cfg=read()
     if not restore and cfg.active~=1 then return end
@@ -346,6 +417,7 @@ local function review(restore)
     if busy() then status="Pending transfers. Confirm or cancel in Accounts first." return end
     local list=stations(cfg)
     local dispatch,rates=false,{}
+    local nodes=network(list,cfg)
     local funded,swept,errors=0,0,0
     if not restore then funded,swept=finance(list,cfg) end
     local r=rules()
@@ -358,7 +430,12 @@ local function review(restore)
                     local k=warekey(a,item)
                     local mode=cfg[k.."price"] or a.get("price")
                     if not restore and item.buy and a.get("cashless")==1 and usesMarket(mode) then
-                        if mode==distribution then dispatch=true end
+                        if mode==distribution then
+                            dispatch=true
+                            if not item.input and item.sell and nodes[a.p].src then
+                                nodes[a.p].items[item.w]=item
+                            end
+                        end
                         -- Include starved modules. MD independently verifies the live bid restriction.
                         if item.input and (mode==distribution or (cfg[k.."buy"] or a.get("buy"))==-2) then
                             local rate=tonumber(C.GetContainerWareConsumption(a.u,item.w,true))
@@ -375,6 +452,7 @@ local function review(restore)
     status=restore and "Paused. Restored tracked ware settings." or ("Funded "..money(funded).."     Collected "..money(swept))
     -- Dispatch follows verified player-only rules and successful reserve updates.
     if dispatch and not restore and cfg.active==1 and cfg.market==1 and errors==0 then
+        regional(nodes,cfg,rates,book.stamp)
         SetNPCBlackboard(player(),"$KaelithConsumption_v1",rates)
         AddUITriggeredEvent("KaelithStations","Dispatch",1)
     end
@@ -571,6 +649,47 @@ local function dashboard(frame,b,offset)
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")
         if station and not station.site then
+            local nodes=network(list,cfg)
+            local src=nodes[p].src
+            header(t,"Regional Distribution   /   Internal Distribution trade wares with cashless restocking")
+            local opts,keys,pos={},{},nil
+            for _,a in ipairs(list) do
+                if not a.site and depth(nodes,a.p,p) then
+                    keys[#keys+1]=a.p
+                    opts[#opts+1]=option(#keys,a.code.."   "..a.name)
+                    if src==a.p then pos=#keys end
+                end
+            end
+            if src and not pos then
+                pos=-1
+                opts[#opts+1]=option(-1,"Missing or cyclic link - choose another")
+            end
+            local line=t:addRow(true)
+            line[1]:createText("Upstream supplier")
+            dropdown(line[2]:setColSpan(4),opts,pos,function(id)
+                if id==-1 then return end
+                local current=read()
+                local live=network(stations(current),current)
+                if not live[p] or (id and not depth(live,keys[id],p)) then return end
+                if live[p].src then current[p.."from_"..live[p].src]=nil end
+                if id then current[p.."from_"..keys[id]]=1 end
+                save(current)
+                menu.refreshInfoFrame()
+            end,"None - standard sourcing")
+            if src then
+                control("Restocking ships","haul",names({"All eligible traders","L / XL only","S / M only"}),"Applies to regional pickups only")
+                control("Stock cover (minutes)","coverage",1440,"0 = minimum stock only")
+                if get("cashless")~=1 or get("price")~=distribution then
+                    header(t,"Requires Cashless restocking On and Internal Distribution pricing on each linked ware.")
+                end
+            end
+            local plan=src and read("$KaelithConsumption_v1") or {}
+            local listed={}
+            if src and nodes[src] then
+                for _,supply in ipairs(wares(nodes[src].a)) do
+                    if supply.sell then listed[supply.w]=true end
+                end
+            end
             local marketView=cfg.market==1 and read(marketKey) or {}
             header(t,"Ware overrides   /   Stock level, pricing, purchase rule and sales rule")
             local items=wares(station)
@@ -649,6 +768,19 @@ local function dashboard(frame,b,offset)
                     elseif keep>=item.cap then note="Keep entire allocation"
                     else note="Units kept in stock" end
                     reserve[4]:setColSpan(2):createText(note)
+                    if src and mode==distribution and item.buy and not item.input then
+                        local msg="Awaiting review"
+                        if cfg.active~=1 or station.get("cashless")~=1 then msg="Restocking paused"
+                        elseif not nodes[src] or pos==-1 then msg="Check supplier link"
+                        elseif not listed[item.w] then msg="Not sold by upstream supplier"
+                        elseif not item.fill then msg="No storage allocation"
+                        elseif plan[p.."from_"..src]==1 and plan[k.."target"] then
+                            msg="Restock below "..floor(plan[k.."trigger"]).."  /  Target "..floor(plan[k.."target"]).." units"
+                        end
+                        local info=t:addRow(false)
+                        info[1]:createText("   Regional supply")
+                        info[2]:setColSpan(4):createText(msg)
+                    end
                     if usesMarket(mode) then
                         local minprice=cfg[k.."floor"]
                         local line=t:addRow(true)

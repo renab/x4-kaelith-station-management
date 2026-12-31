@@ -9,7 +9,7 @@ from lxml import etree as ET
 mod = Path('kaelith_stations')
 game = Path(sys.argv[1])
 swi = game / 'extensions/starwarsmod_m1'
-scripts = ['fight.attack.object.station', 'order.trade.routine']
+scripts = ['fight.attack.object.station', 'order.trade.routine', 'trade.find.commander']
 names = ['aiscripts/' + n + '.xml' for n in scripts]
 
 
@@ -68,14 +68,23 @@ with tempfile.TemporaryDirectory() as tmp:
 
     for name in names:
         doc = ET.ElementTree(ET.fromstring(base[name]))
-        merge(doc, ET.fromstring(patches[name]))
+        if name in patches:
+            merge(doc, ET.fromstring(patches[name]))
         original = errors(doc)
         patch = ET.parse(str(mod / name))
         diff_schema.assertValid(patch)
         merge(doc, patch.getroot())
         assert errors(doc) == original, list(ai.error_log)
         print(name, 'unchanged baseline diagnostics:', len(original))
-        if name == names[1]:
+        if name == names[2]:
+            guards = doc.xpath("//do_for_each[@name='$ksmCandidate']")
+            assert len(guards) == 3
+            for guard in guards:
+                assert guard.get('reverse') == 'true'
+                assert 'this.ship.order == this.ship.defaultorder' in guard.getparent().get('value')
+                assert '.isplayerowned' in guard[0].get('value')
+                assert guard[0][0].get('name') == guard.get('in') + '.{loop.index}'
+        elif name == names[1]:
             sort = doc.xpath("//sort_collectables_by_value[@collectables='$Drops']")[0]
             guard = sort.getparent().getprevious()
             assert 'this.ship.isplayerowned' in guard.get('value')

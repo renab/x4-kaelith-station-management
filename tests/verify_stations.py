@@ -68,7 +68,7 @@ print('Market scan contract passed')
 lua=c.CDLL(str(game/'lua51_64.dll'))
 lua.luaL_newstate.restype=c.c_void_p
 lua.lua_tolstring.restype=c.c_char_p
-for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua', 'station_factory.lua'):
+for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua', 'station_factory.lua', 'station_regional.lua'):
     state=c.c_void_p(lua.luaL_newstate())
     try:
         lua.luaL_openlibs(state)
