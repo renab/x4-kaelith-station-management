@@ -1,4 +1,10 @@
-# Kaelith Station Management 0.23
+# Kaelith Station Management 0.24
+
+## 0.24 Friendly trader pickups
+
+Restart X4 and load your save normally. Player stations now tolerate friendly civilian trade ships collecting tracked drops from the station or its build storage. This also covers a transport drone when the game identifies its parent trader. The protection works even with account management paused.
+
+The game checks the live friendship threshold at pickup. Military ships, disguised collectors, current enemies and attackers keep the normal response. Explicit orders and fire authorisation rules remain in effect. Existing hostility from earlier incidents is left alone.
 
 ## 0.23 Regional Distribution
 

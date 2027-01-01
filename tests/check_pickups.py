@@ -92,6 +92,11 @@ with tempfile.TemporaryDirectory() as tmp:
             assert '$KSMTrackedDrops.indexof' in ET.tostring(guard, encoding='unicode')
             assert len(sort.getparent().xpath(".//create_order")) == 1
         else:
+            pickup, = doc.xpath("//handler[conditions/event_object_destroyed[@group='$droppedcontainers'][@method='killmethod.collected']]")
+            native, = pickup.xpath("actions/do_if[@value='$collector']")
+            assert native.getprevious().xpath(".//set_value[@name='$collector'][@exact='null']")
+            assert len(native.xpath(".//set_relation_boost")) == 2
+            assert native.xpath("add_to_group[@groupname='$enemies'][@object='$collector']")
             assert len(doc.xpath("//set_value[@name='this.$KSMTrackedDrops'][@exact='$droppedcontainers']")) == 2
             assert doc.xpath("//handler[conditions/event_game_loaded]/actions//set_value[@name='this.$KSMTrackedDrops']")
         print('Merged AI OK', name)

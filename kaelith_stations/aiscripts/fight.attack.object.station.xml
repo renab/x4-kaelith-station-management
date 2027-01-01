@@ -15,4 +15,24 @@
   <add sel="/aiscript/interrupts/handler/actions/add_to_group[@groupname='$droppedcontainers']" pos="after">
     <set_value name="this.$KSMTrackedDrops" exact="$droppedcontainers"/>
   </add>
+  <!-- Only the collected-container interrupt uses this local. Let the game
+       resolve the collecting object first. Do not touch orders, relations,
+       existing target groups, or the normal station attack handlers. -->
+  <add sel="/aiscript/interrupts/handler[@comment='Illegal cargo collection by collector drone']/actions/do_if[@value='$collector']" pos="before">
+    <do_if value="this.station.isplayerowned and @$collector.isoperational and $collector.isclass.ship and not $collector.coverowner and $collector.owner == $collector.trueowner and this.station.owner.relationto.{$collector.owner} ge this.station.owner.relation.friend.min">
+      <set_value name="$KSMTrader" exact="$collector"/>
+      <do_if value="$collector.isunit">
+        <set_value name="$KSMTrader" exact="null"/>
+        <do_if value="$collector.unitcategory == unitcategory.transport and @$collector.commander.isclass.ship and $collector.commander.owner == $collector.owner and $collector.commander.hasunitdrone.{$collector}">
+          <set_value name="$KSMTrader" exact="$collector.commander"/>
+        </do_if>
+      </do_if>
+      <do_if value="@$KSMTrader.isoperational and not $KSMTrader.isunit and not $KSMTrader.coverowner and $KSMTrader.trueowner == $collector.owner and not $KSMTrader.ismilitary and $KSMTrader.primarypurpose == purpose.trade">
+        <do_if value="not this.station.ishostileto.{$collector} and not this.station.ishostileto.{$KSMTrader} and not @$attackers.indexof.{$collector} and not @$attackers.indexof.{$KSMTrader} and not @$enemies.indexof.{$collector} and not @$enemies.indexof.{$KSMTrader}">
+          <set_value name="$collector" exact="null"/>
+        </do_if>
+      </do_if>
+      <remove_value name="$KSMTrader"/>
+    </do_if>
+  </add>
 </diff>
