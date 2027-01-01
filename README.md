@@ -1,6 +1,18 @@
 # Kaelith Station Management
 
-X4: Foundations · Renab · 0.24
+X4: Foundations · Renab · 0.25
+
+## 0.25 Shipyard Priority
+
+In Player Information > Account Management > Station Management, manage a shipyard or wharf. Select **Pricing > Shipyard Priority**, enable **Cashless restocking**, and assign Trade for Commander ships to the yard. Enable automation and choose **Run now** or wait for the next review. Existing saves opt in per yard or per buy ware. Other pricing modes keep their behavior.
+
+* The target is the full native buy demand, bounded by free storage and reduced by reserved arrivals. A low manual buy limit still applies. Remaining materials for active and queued builds come first. Next come shortages against the priority buffer, then the lowest projected fill fraction. A funded bid alone is not a delivery.
+* The priority buffer is the larger of **Minimum stock** (15% of allocation by default) and **Yard cover** (60 minutes of smoothed net withdrawals by default). Enter a **Yard minimum** in units to replace the percentage for one ware. Clear it to return to the default. Simultaneous receipts may mask consumption. The buffer affects ranking only. It never caps restocking or changes Sell all but.
+* **Purchases** controls native suppliers. Select **Unrestricted** for paid outside deliveries alongside internal supply, a named rule for selected partners or **Player only** for internal supply. Below **Urgent below** (10% by default), the bid rises to 90% of the price range, subject to the sale spread. Above that point regular stock pricing applies. Keep the yard operating account funded for native purchases.
+* Internal pickups prefer reachable player stations with trade wares, then other eligible producers. Regional supplier links apply only to Internal Distribution. Active market offers, seller reserves, ware baskets, blacklists, range, ship safety and current orders still apply. Each yard can schedule up to **Pickup share** (default 25%) of each source's available offer per review, rounded down to whole units. This limit applies to the dispatcher only. It does not restrict native trade or guarantee a fixed stock floor.
+* Each assignment updates the ranking before the next idle trader is considered. Several loads can ship together. A later review waits for the previous batch for that ware to finish. Existing logbook entries under **Internal Distribution - dispatched** indicate assignment, not arrival.
+
+For an open trading network, leave factories on Market Competitive and use Internal Distribution with unrestricted sales at the trade centers. The yard can collect from those centers without requiring them to stop outside sales.
 
 ## 0.24 Friendly trader pickups
 

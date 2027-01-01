@@ -44,7 +44,7 @@ assert len(md.findall(".//include_actions[@ref='Market']"))==2
 assert market.find('.//find_sector_in_range').get('maxdistance')=='$factory.tradenpc.skill.management / 3'
 assert market.find('.//find_station_by_true_owner').get('faction')=='faction.player'
 stock=market.find(".//do_for_each[@name='$ware']")
-assert stock.find("do_if[@value='$pricing != 6 and $pricing != 7']/continue") is not None
+assert stock.find("do_if[@value='$pricing != 6 and $pricing != 7 and $pricing != 8']/continue") is not None
 assert stock.get('in')=='$factory.cargo.list'
 assert stock.find('find_sell_offer').attrib == dict(seller='$factory',wares='$ware',result='$sale',excludeempty='false')
 assert not market.findall('.//find_sell_offer[@unbundle]')
@@ -68,7 +68,7 @@ print('Market scan contract passed')
 lua=c.CDLL(str(game/'lua51_64.dll'))
 lua.luaL_newstate.restype=c.c_void_p
 lua.lua_tolstring.restype=c.c_char_p
-for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua', 'station_factory.lua', 'station_regional.lua'):
+for case in ('station_cases.lua', 'station_clear.lua', 'station_reserves.lua','station_market.lua', 'station_pages.lua', 'station_distribution.lua', 'station_factory.lua', 'station_regional.lua', 'station_yard.lua'):
     state=c.c_void_p(lua.luaL_newstate())
     try:
         lua.luaL_openlibs(state)

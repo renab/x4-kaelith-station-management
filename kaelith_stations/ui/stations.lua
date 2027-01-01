@@ -39,8 +39,8 @@ local function read(board)
     end
     return cfg
 end
-local distribution=7
-local function usesMarket(mode) return mode==6 or mode==distribution end
+local distribution,yardMode=7,8
+local function usesMarket(mode) return mode==6 or mode==distribution or mode==yardMode end
 local function save(cfg)
     cfg.market=nil
     for name,value in pairs(cfg) do
@@ -52,7 +52,7 @@ local function save(cfg)
     SetNPCBlackboard(player(), key, cfg)
 end
 local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
-    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1, haul=1, coverage=60 }
+    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1, haul=1, coverage=60, yardcover=60, yardfloor=15, urgent=10, yardshare=25 }
 local function setting(cfg, prefix, field)
     return cfg[prefix..field] or cfg[field] or defaults[field]
 end
@@ -201,6 +201,10 @@ local function internal(r)
     end
     return r.own
 end
+local function isyard(a)
+    local large,small=GetComponentData(a.id,"isshipyard","iswharf")
+    return large or small
+end
 local function wares(a)
     local products,inputs,mixed,trade,cargo = GetComponentData(a.id,"availableproducts","pureresources","intermediatewares","tradewares","cargo")
     local found,items = {},{}
@@ -297,6 +301,13 @@ local function trade(a,item,cfg,r,restore,book)
                 error("Player-only purchases could not be verified for "..w)
             end
             price=item.hi
+        elseif buy and mode==yardMode and item.buy and item.fill and price and isyard(a) then
+            -- Normal paid bids remain subject to the selected purchase rule.
+            -- Keep a spread on dual-purpose wares even in an emergency.
+            if item.fill*100<a.get("urgent") then
+                price=max(price,floor(item.lo+0.90*(item.hi-item.lo)))
+            end
+            if ask then price=max(item.lo,min(price,ask-1)) end
         elseif ask and price then
             price=buy and max(item.lo,min(price,ask-1)) or ask
         end
@@ -356,6 +367,21 @@ local function depth(nodes,p,blocked)
     end
     return n
 end
+local function withdrawals(cfg,k,item,now)
+    local last,stamp=cfg[k.."sample"],cfg[k.."sampletime"]
+    local hourly=cfg[k.."flow"] or 0
+    -- Exponentially weighted net withdrawals. Repeated Run now at
+    -- the same game time cannot manufacture a demand spike.
+    if now and (not stamp or now<stamp or now-stamp>=30) then
+        if stamp and last and now>stamp then
+            local dt=now-stamp
+            local weight=math.exp(-dt/3600)
+            hourly=hourly*weight+max(0,last-item.stock)*3600/dt*(1-weight)
+        else hourly=0 end
+        cfg[k.."sample"],cfg[k.."sampletime"],cfg[k.."flow"]=item.stock,now,hourly
+    end
+    return hourly
+end
 local function regional(nodes,cfg,rates,now)
     local chain={}
     for p,node in pairs(nodes) do
@@ -377,18 +403,7 @@ local function regional(nodes,cfg,rates,now)
         for w,item in pairs(node.items) do
             local k=warekey(a,item)
             local keep=cfg[k.."keep"] or max(cfg[k.."oldlimit"] or 0,ceil(item.cap*0.10))
-            local last,stamp=cfg[k.."sample"],cfg[k.."sampletime"]
-            local hourly=cfg[k.."flow"] or 0
-            -- Exponentially weighted net withdrawals. Repeated Run now at
-            -- the same game time cannot manufacture a demand spike.
-            if now and (not stamp or now<stamp or now-stamp>=30) then
-                if stamp and last and now>stamp then
-                    local dt=now-stamp
-                    local weight=math.exp(-dt/3600)
-                    hourly=hourly*weight+max(0,last-item.stock)*3600/dt*(1-weight)
-                else hourly=0 end
-                cfg[k.."sample"],cfg[k.."sampletime"],cfg[k.."flow"]=item.stock,now,hourly
-            end
+            local hourly=withdrawals(cfg,k,item,now)
             -- Seed unsold lines. Propagate unmet child demand even through
             -- empty intermediaries, without adding observed transfers twice.
             local seed=ceil(item.cap*0.05)
@@ -430,14 +445,21 @@ local function review(restore)
                     local k=warekey(a,item)
                     local mode=cfg[k.."price"] or a.get("price")
                     if not restore and item.buy and a.get("cashless")==1 and usesMarket(mode) then
-                        if mode==distribution then
+                        if mode==yardMode and isyard(a) then
+                            local flow=withdrawals(cfg,k,item,book.stamp)
+                            local floorUnits=cfg[k.."yardmin"] or ceil(item.cap*a.get("yardfloor")/100)
+                            rates[a.p.."yard"]=1
+                            rates[a.p.."share"]=a.get("yardshare")
+                            rates[k.."buffer"]=min(item.cap,max(floorUnits,ceil(flow*a.get("yardcover")/60)))
+                            dispatch=true
+                        elseif mode==distribution then
                             dispatch=true
                             if not item.input and item.sell and nodes[a.p].src then
                                 nodes[a.p].items[item.w]=item
                             end
                         end
                         -- Include starved modules. MD independently verifies the live bid restriction.
-                        if item.input and (mode==distribution or (cfg[k.."buy"] or a.get("buy"))==-2) then
+                        if item.input and mode~=yardMode and (mode==distribution or (cfg[k.."buy"] or a.get("buy"))==-2) then
                             local rate=tonumber(C.GetContainerWareConsumption(a.u,item.w,true))
                             if rate and rate>0 then rates[k]=rate; dispatch=true end
                         end
@@ -478,7 +500,8 @@ local function names(list)
     for i,label in ipairs(list) do out[i]=option(i,type(label)=="table" and label[1] or label) end
     return out
 end
-local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread","Market Competitive","Internal Distribution"})
+local prices=names({"Unmanaged","Stock based","Prioritize supply","Clear stock","Midpoint spread","Market Competitive","Internal Distribution","Shipyard Priority"})
+local normalPrices={unpack(prices,1,#prices-1)}
 local switches={option(1,"On"),option(0,"Off")}
 local function policies(r,sell)
     local t={option(0,"Unmanaged"),option(-2,"Player only"),option(-1,"Unrestricted")}
@@ -643,12 +666,20 @@ local function dashboard(frame,b,offset)
         control("Collect surplus","collect",switches,"Only above positive targets")
         header(t,"Trade policies   /   Selecting a profile replaces the four settings below it.")
         control("Station profile","profile",names(profiles),"Ware overrides take priority")
-        control("Pricing","price",prices,"Managed default keeps 10% or more")
-        control("Cashless restocking","cashless",switches,"Internal Distribution and player-only Market Competitive inputs")
+        control("Pricing","price",station and isyard(station) and prices or normalPrices,"Managed default keeps 10% or more")
+        control("Cashless restocking","cashless",switches,"Internal Distribution, Shipyard Priority and player-only factory inputs")
         control("Purchases","buy",buys,get("price")==distribution and "Player only for internal distribution" or "Choose any saved X4 trade rule")
         control("Sales","sell",sells,"Surplus opens sales to all factions")
         control("Export threshold","surplus",100,"% full")
         if station and not station.site then
+            local yard=isyard(station)
+            if yard then
+                header(t,"Shipyard Priority   /   Enable in Pricing and turn on Cashless restocking")
+                control("Minimum stock (%)","yardfloor",100,"Raises priority only. Target is full allocation.")
+                control("Yard cover (minutes)","yardcover",1440,"Recent usage in addition to queued builds")
+                control("Urgent below (%)","urgent",100,"Raise bids below this level. Purchases sets who can sell.")
+                control("Pickup share (%)","yardshare",100,"Max share of each available offer per review")
+            end
             local nodes=network(list,cfg)
             local src=nodes[p].src
             header(t,"Regional Distribution   /   Internal Distribution trade wares with cashless restocking")
@@ -725,11 +756,27 @@ local function dashboard(frame,b,offset)
                 local function override(col,field,opts)
                     dropdown(r[col],opts,cfg[k..field],function(v) update(field,v,k) end,"Station")
                 end
-                override(3,"price",prices)
+                override(3,"price",yard and prices or normalPrices)
                 local mode=cfg[k.."price"] or station.get("price")
                 if item.buy then
                     if mode==distribution then r[4]:createText("Player only (max)")
                     else override(4,"buy",buys) end
+                end
+                if yard and item.buy and mode==yardMode then
+                    local row=t:addRow(true)
+                    row[1]:createText("   Yard minimum")
+                    local cell=row[2]
+                    cell:createEditBox({description="Stock buffer in units"}):setText(tostring(cfg[k.."yardmin"] or ""))
+                    cell.handlers.onEditBoxDeactivated=function(_,input)
+                        if not input then return end
+                        local digits=input:match("^%s*(.-)%s*$")
+                        if digits=="" then update("yardmin",nil,k)
+                        elseif digits:match("^%d+$") and tonumber(digits)<=2147483647 then
+                            update("yardmin",tonumber(digits),k)
+                        else status="Enter whole units or clear for the yard default"; menu.refreshInfoFrame() end
+                    end
+                    button(row[3],"Use default",function() update("yardmin",nil,k) end,cfg[k.."yardmin"]~=nil)
+                    row[4]:setColSpan(2):createText("Priority buffer above queued demand")
                 end
                 if item.sell then
                     override(5,"sell",sells)

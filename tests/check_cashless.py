@@ -14,7 +14,10 @@ assert any("TradeRangeTable.{$hub} == 'sector'" in node.get('exact', '') for nod
 with ZipFile(root / 'Kaelith-Station-Management-0.16.zip') as previous:
     old = ET.fromstring(previous.read("extensions/" + rel))
     for query in (".//library[@name='Market']", ".//cue[@name='Review']", ".//cue[@name='ReviewNow']"):
-        assert ET.tostring(old.find(query)).strip() == ET.tostring(doc.find(query)).strip()
+        expected = ET.tostring(old.find(query)).strip()
+        # Only extend the market scanner to cover mixed yard sale lines.
+        expected = expected.replace(b'$pricing != 6 and $pricing != 7"', b'$pricing != 6 and $pricing != 7 and $pricing != 8"')
+        assert expected == ET.tostring(doc.find(query)).strip()
 
 dispatch = doc.find(".//cue[@name='Dispatch']")
 body = ET.tostring(dispatch, encoding='unicode')
@@ -40,12 +43,17 @@ for counter in ('eligible','bids','shortfalls','idle','routes','matches','offers
 with ZipFile(root / 'Kaelith-Station-Management-0.17.zip') as archive:
     old = ET.fromstring(archive.read('extensions/' + rel))
     def pricing(lua):
-        return lua[lua.index(b'local function marketQuote'):lua.index(b'local status=')]
+        body = lua[lua.index(b'local function marketQuote'):lua.index(b'local status=')]
+        # The optional yard bid is tested separately in station_yard.lua.
+        yard = body.find(b'        elseif buy and mode==yardMode')
+        if yard >= 0:
+            body = body[:yard] + body[body.index(b'        elseif ask and price then', yard):]
+        return body
     assert pricing(archive.read('extensions/kaelith_stations/ui/stations.lua')) == pricing((root/'kaelith_stations/ui/stations.lua').read_bytes())
     for key in ('reserved','gap','keep','surplus','cap','amount'):
         assert expr(key) == old.find(f".//cue[@name='Dispatch']//set_value[@name='${key}']").get('exact')
 
-assert dispatch.find('.//find_buy_offer').get('excludeempty') == 'false'
+assert loop.find('find_buy_offer').get('excludeempty') == 'false'
 for guard in ('@$cfg.$active == 1','cashless','$hub.tradewares','!= 7',
               '$bid.restriction.factions.indexof.{faction.player}', '$bid.restriction.inverted',
               '$seller.isplayerowned', '$seller == $hub', '$sale.cantradewith.{$t}',
@@ -103,7 +111,7 @@ print('PASS factory coverage, inbound shipments and unavailable sources')
 
 # Construction priority applies only to live requests and non-urgent needs.
 assert expr('build') == '@global.$JFDConstructionFirst'
-guard = dispatch.find(".//do_if[@value='@$build.{$ware} and @$build.$until gt player.age and (not $need.$input or $need.$score ge 1)']")
+guard = dispatch.find(".//do_if[@value='@$build.{$ware} and @$build.$until gt player.age and (not $need.$input or $need.$score ge 1 or ($need.$yard and $need.$score ge 0))']")
 assert guard is not None
 assert any('+ 90s le player.age' in c.get('value') for c in guard.iter('do_if'))
 assert guard.find("do_if[@value='global.$KaelithBuildWindow.{$ware} + 15s gt player.age']/continue") is not None
