@@ -52,7 +52,7 @@ local function save(cfg)
     SetNPCBlackboard(player(), key, cfg)
 end
 local defaults = { funds=1, buffer=10, minimum=1000000, fixed=0, build=1, margin=5,
-    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1, haul=1, coverage=60, yardcover=60, yardfloor=15, urgent=10, yardshare=25 }
+    profile=1, price=1, buy=0, sell=0, surplus=60, reserve=5000000, collect=1, cashless=1, haul=1, coverage=60, yardcover=60, yardfloor=15, urgent=10, yardshare=75 }
 local function setting(cfg, prefix, field)
     return cfg[prefix..field] or cfg[field] or defaults[field]
 end
@@ -678,7 +678,7 @@ local function dashboard(frame,b,offset)
                 control("Minimum stock (%)","yardfloor",100,"Raises priority only. Target is full allocation.")
                 control("Yard cover (minutes)","yardcover",1440,"Recent usage in addition to queued builds")
                 control("Urgent below (%)","urgent",100,"Raise bids below this level. Purchases sets who can sell.")
-                control("Pickup share (%)","yardshare",100,"Max share of each available offer per review")
+                control("Pickup share (%)","yardshare",100,"Share per supplier and ware per review. Mixed loads aim for 90% of the hold.")
             end
             local nodes=network(list,cfg)
             local src=nodes[p].src
